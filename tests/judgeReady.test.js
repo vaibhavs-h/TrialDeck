@@ -151,3 +151,22 @@ test('buildAtAGlanceBlock includes non-empty fields, Jira link, and Report statu
   assert.ok(!block.includes('**Category:**'));
   assert.ok(block.includes('**Report status:** Draft'));
 });
+
+test('textToAdf converts [text](url) to ADF link marks and --- to ADF rule nodes', () => {
+  const md = `### At a glance
+- **Ticket:** [TRIAL-2](/browse/TRIAL-2)
+
+---
+**Confluence Report Page:** [Protocol Deviation Report - TRIAL-2](https://example.atlassian.net/wiki/spaces/CLIN/pages/123)`;
+
+  const adf = textToAdf(md);
+  assert.equal(adf.content[0].type, 'heading');
+  assert.equal(adf.content[0].attrs.level, 3);
+  const listLink = adf.content[1].content[0].content[0].content.find(n => n.marks?.some(m => m.type === 'link'));
+  assert.equal(listLink.text, 'TRIAL-2');
+  assert.equal(listLink.marks[0].attrs.href, '/browse/TRIAL-2');
+  assert.equal(adf.content[2].type, 'rule');
+  const pageLink = adf.content[3].content.find(n => n.marks?.some(m => m.type === 'link'));
+  assert.equal(pageLink.text, 'Protocol Deviation Report - TRIAL-2');
+  assert.equal(pageLink.marks[0].attrs.href, 'https://example.atlassian.net/wiki/spaces/CLIN/pages/123');
+});

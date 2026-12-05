@@ -23,16 +23,41 @@ function valueToText(v) {
     return v.value || v.name || v.displayName || '';
 }
 
-// plain text -> ADF paragraphs with strong, code, heading, bullet list support
+// plain text -> ADF paragraphs with strong, link, heading, rule, bullet list support
 function inlineNodes(line) {
-    const nodes = line
-        .split('**')
-        .map((t, i) =>
-            !t ? null : i % 2 === 1
-                ? { type: 'text', text: t, marks: [{ type: 'strong' }] }
-                : { type: 'text', text: t }
-        )
-        .filter(Boolean);
+    const nodes = [];
+    const linkRe = /\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g;
+    let lastIndex = 0;
+    let match;
+
+    const pushBoldAware = (segment) => {
+        if (!segment) return;
+        segment.split('**').forEach((t, i) => {
+            if (!t) return;
+            nodes.push(
+                i % 2 === 1
+                    ? { type: 'text', text: t, marks: [{ type: 'strong' }] }
+                    : { type: 'text', text: t }
+            );
+        });
+    };
+
+    while ((match = linkRe.exec(line)) !== null) {
+        if (match.index > lastIndex) {
+            pushBoldAware(line.slice(lastIndex, match.index));
+        }
+        nodes.push({
+            type: 'text',
+            text: match[1],
+            marks: [{ type: 'link', attrs: { href: match[2] } }],
+        });
+        lastIndex = linkRe.lastIndex;
+    }
+
+    if (lastIndex < line.length) {
+        pushBoldAware(line.slice(lastIndex));
+    }
+
     return nodes.length ? nodes : [{ type: 'text', text: ' ' }];
 }
 
@@ -44,6 +69,11 @@ export function textToAdf(text) {
     for (const raw of String(text).split('\n')) {
         const line = raw.trimEnd();
         if (!line.trim()) { list = null; continue; }
+        if (/^[-*_]{3,}$/.test(line.trim())) {
+            list = null;
+            content.push({ type: 'rule' });
+            continue;
+        }
         const h = line.match(/^#{1,6}\s+(.*)$/);
         const s = !h ? line.trim().match(SECTION_TITLE_RE) : null;
         const b = line.match(/^[-*]\s+(.*)$/);
