@@ -7,6 +7,7 @@ import { findRepeatSites } from '../src/backend/engine/detectPatterns.js';
 import * as agent from '../src/backend/agent.js';
 import * as agentAmendment from '../src/backend/agentAmendment.js';
 import * as agentInsights from '../src/backend/agentInsights.js';
+import { handler as triggerHandler } from '../src/backend/triggers/issueEvent.js';
 
 function makeIssue(key, { site, category, rootCause, summary, dateDetected, status = 'In Progress', statusCat = 'indeterminate', reportStatus = 'Draft', dueDate = null }) {
   return {
@@ -432,5 +433,47 @@ test('runtime smoke tests: all resolvers and Rovo actions', async (t) => {
     assert.ok(repeat.sites.includes('Site Alpha'));
     assert.ok(repeat.sites.includes('Site Beta'));
     assert.ok(!repeat.sites.includes('Site Gamma'));
+  });
+
+  await t.test('trigger loop protection skips comment and Report status-only updates and never throws', async () => {
+    const commentRes = await triggerHandler({
+      eventType: 'avi:jira:commented:issue',
+      issue: { key: 'TD-1', fields: { project: { key: 'TD' }, issuetype: { name: 'Protocol Deviation' } } },
+    });
+    assert.equal(commentRes.ok, true);
+    assert.equal(commentRes.data?.ignored, true);
+
+    const statusOnlyRes = await triggerHandler({
+      eventType: 'avi:jira:updated:issue',
+      issue: { key: 'TD-1', fields: { project: { key: 'TD' }, issuetype: { name: 'Protocol Deviation' } } },
+      changelog: { items: [{ field: 'Report status', fromString: 'Draft', toString: 'Approved' }] },
+    });
+    assert.equal(statusOnlyRes.ok, true);
+    assert.equal(statusOnlyRes.data?.ignored, true);
+
+    const malformedRes = await triggerHandler({});
+    assert.equal(malformedRes.ok, false);
+  });
+
+  await t.test('all 4 MCP tools / Trial Insights actions are strictly read-only (no POST/PUT/DELETE)', async () => {
+    scenario = 'eight_tickets';
+    const baseFetch = global.__forge_fetch__;
+    const writeMethods = [];
+    global.__forge_fetch__ = async (auth, path, init = {}) => {
+      const method = String(init?.method || 'GET').toUpperCase();
+      if (method !== 'GET') writeMethods.push({ method, path: String(path) });
+      return baseFetch(auth, path, init);
+    };
+    try {
+      await agentInsights.listDeviations({});
+      await agentInsights.findCrossSiteSignals({});
+      const trace = await agentInsights.traceDeviation({ issueKey: 'TD-1' });
+      assert.equal(typeof trace.teamworkGraph?.used, 'boolean');
+      assert.ok(typeof trace.teamworkGraph?.reason === 'string');
+      await agentInsights.siteAmendmentStatus({});
+      assert.deepEqual(writeMethods, [], `Read-only tools must not call write methods: ${JSON.stringify(writeMethods)}`);
+    } finally {
+      global.__forge_fetch__ = baseFetch;
+    }
   });
 });

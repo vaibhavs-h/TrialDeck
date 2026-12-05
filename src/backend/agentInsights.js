@@ -191,7 +191,9 @@ export async function traceDeviation(payload) {
       } : null,
       similarDeviations: similar,
       similarCount: similar.length,
-      teamworkGraph: teamworkGraphData,
+      teamworkGraph: teamworkGraphData
+        ? { used: true, reason: 'Teamwork Graph context loaded', data: teamworkGraphData }
+        : { used: false, reason: 'Teamwork Graph unavailable or no graph scopes declared' },
     };
   } catch (error) {
     return { error: `Trace deviation failed: ${error.message}` };

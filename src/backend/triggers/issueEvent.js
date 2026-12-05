@@ -33,8 +33,22 @@ export async function handler(event) {
       .some(name => name.toLowerCase() === issueType.toLowerCase());
     if (!isRelevant) return { ok: true, data: { ignored: true } };
 
-    // Prevent infinite trigger loops by checking if the update was made by the app itself
-    // Or if the issue changelog shows only fields updated by the app (like comments or report status)
+    // Actor-independent loop prevention:
+    // 1. Skip comment events (e.g. AI DRAFT or escalation comments)
+    if (event?.comment || String(event?.eventType || '').includes('comment')) {
+      return { ok: true, data: { ignored: true, reason: 'comment_event_ignored' } };
+    }
+    // 2. Skip issue updates whose changelog only touches Report status
+    const changelogItems = event?.changelog?.items || event?.body?.changelog?.items || [];
+    if (
+      event?.eventType === 'avi:jira:updated:issue'
+      && Array.isArray(changelogItems)
+      && changelogItems.length > 0
+      && changelogItems.every(item => String(item?.field || '').trim().toLowerCase() === 'report status')
+    ) {
+      return { ok: true, data: { ignored: true, reason: 'report_status_only_update' } };
+    }
+    // 3. Also skip app-actor updates if present
     const actor = event?.userAccount || event?.actor || event?.sender || event?.body?.userAccount;
     const isAppActor = actor?.accountType === 'app' || actor?.displayName?.includes('TrialDeck') || actor?.displayName?.includes('App');
     if (isAppActor && event?.eventType === 'avi:jira:updated:issue') {
