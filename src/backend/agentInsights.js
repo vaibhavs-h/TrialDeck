@@ -30,7 +30,7 @@ export async function listDeviations(payload) {
     let allDeviations = dataResult.deviations || [];
     let isSample = false;
 
-    if (allDeviations.length === 0) {
+    if (allDeviations.length === 0 && !dataResult.hasAnyRealDeviations) {
       isSample = true;
       allDeviations = SAMPLE_DEVIATIONS.filter(d => {
         if (site && site !== 'all' && d.site !== site) return false;
@@ -59,6 +59,8 @@ export async function listDeviations(payload) {
       total: allDeviations.length,
       truncated,
       isSampleData: isSample,
+      dataNote: isSample ? 'Synthetic sample data, not real tickets' : null,
+      message: !isSample && deviations.length === 0 ? 'No deviations match these filters.' : null,
     };
   } catch (error) {
     return {
@@ -83,7 +85,7 @@ export async function findCrossSiteSignals(payload) {
     let deviations = dataResult.deviations || [];
     let isSample = false;
 
-    if (deviations.length === 0) {
+    if (deviations.length === 0 && !dataResult.hasAnyRealDeviations) {
       isSample = true;
       deviations = SAMPLE_DEVIATIONS;
     }
@@ -110,6 +112,7 @@ export async function findCrossSiteSignals(payload) {
       total: alerts.length,
       truncated,
       isSampleData: isSample,
+      dataNote: isSample ? 'Synthetic sample data, not real tickets' : null,
     };
   } catch (error) {
     return {

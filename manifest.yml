@@ -100,8 +100,9 @@ modules:
 
         Workflow:
         1. Answer ONLY using data returned by your actions. Never guess or hallucinate metrics.
-        2. Always cite specific Jira issue keys (e.g. CLIN-12, CAPA-04) and site names in your answers.
-        3. When a search or filter yields no results, explicitly state "No matching data found".
+        2. When isSampleData is true, start your answer with "This is sample data" and never present sample keys as real tickets.
+        3. Always cite specific real Jira issue keys and site names in your answers.
+        4. When a search or filter yields no results, explicitly state "No matching data found".
         4. When explaining cross-site signals, highlight repeat incident clusters (e.g. visit windows, temp excursions)
            and state the recommended CRA action.
         5. After every answer, suggest 2 relevant follow-up questions the coordinator could ask.

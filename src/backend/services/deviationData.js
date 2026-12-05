@@ -141,6 +141,18 @@ export async function loadDeviationData(projectKey = null, options = {}) {
     );
   const jql = `${query} ORDER BY created DESC`;
   const rawIssues = await searchAll(jql, fields, 100, { as, max: options.max || 5000 });
+  const filters = options.filters || {};
+  const hasFilters = Boolean(filters.site || filters.category || filters.rootCause || options.days !== null);
+  let hasAnyRealDeviations = rawIssues.length > 0;
+  if (!hasAnyRealDeviations && hasFilters) {
+    try {
+      const unfilteredQuery = deviationsInProject(targetProject, config.deviationIssueType, {}, fieldMap);
+      const probe = await searchAll(unfilteredQuery, ['key'], 1, { as, max: 1 });
+      hasAnyRealDeviations = probe.length > 0;
+    } catch {
+      hasAnyRealDeviations = false;
+    }
+  }
   const capaByKey = options.includeCapas === false
     ? {}
     : await fetchLinkedCapas(rawIssues, config.capaIssueType, as);
@@ -148,7 +160,7 @@ export async function loadDeviationData(projectKey = null, options = {}) {
   const deviations = rawIssues.map(issue =>
     normalizeDeviation(issue, mapping, capaByKey, config)
   );
-  return { config, fieldMap, rawIssues, capaByKey, deviations, projectScope: activeScope };
+  return { config, fieldMap, rawIssues, capaByKey, deviations, projectScope: activeScope, hasAnyRealDeviations };
 }
 
 export async function loadIssueWithCapa(issueKey, as = 'user') {

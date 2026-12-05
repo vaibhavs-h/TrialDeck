@@ -36,7 +36,7 @@ export async function getDeviations(payload = {}) {
   let deviations = dataResult.deviations || [];
   let isSample = false;
 
-  if (deviations.length === 0) {
+  if (deviations.length === 0 && !dataResult.hasAnyRealDeviations) {
     isSample = true;
     deviations = SAMPLE_DEVIATIONS.filter(d => {
       if (siteFilter && siteFilter !== 'all' && d.site !== siteFilter) return false;
@@ -75,6 +75,7 @@ export async function getDeviations(payload = {}) {
     kpis,
     trend: weeklyTrend,
     isSampleData: isSample,
+    emptyFilterMessage: !isSample && deviations.length === 0 ? 'No deviations match these filters.' : null,
     projectScope: dataResult.projectScope,
     missingFields: dataResult.config?.missingFields || [],
     hasRequiredFields: dataResult.config?.hasRequiredFields,
