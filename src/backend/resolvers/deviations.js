@@ -13,7 +13,9 @@ import {
   loadIssueWithCapa,
 } from '../services/deviationData.js';
 
-import { getSampleDashboardData, SAMPLE_DEVIATIONS } from '../services/sampleData.js';
+import { getActiveProjectScope } from '../lib/projects.js';
+import { deviationsInProject } from '../lib/jql.js';
+import { SAMPLE_DEVIATIONS } from '../services/sampleData.js';
 
 async function getFieldMapping(as = 'user') {
   const config = await getFeatureConfig(as);
@@ -129,7 +131,7 @@ export async function getDeviation(issueKey) {
 
 export async function getRelatedDeviations(site, excludeKey) {
   if (!site || site === 'Unassigned') return [];
-  const { deviations } = await loadDeviationData('CLIN', {
+  const { deviations } = await loadDeviationData(null, {
     as: 'user',
     days: null,
     filters: { site },
@@ -139,7 +141,7 @@ export async function getRelatedDeviations(site, excludeKey) {
 }
 
 export async function getSites() {
-  const { deviations } = await loadDeviationData('CLIN', { as: 'user', days: null });
+  const { deviations } = await loadDeviationData(null, { as: 'user', days: null });
   const siteMap = new Map();
   for (const deviation of deviations) {
     const site = deviation.site || 'Unassigned';
@@ -163,7 +165,7 @@ export async function getSites() {
 }
 
 export async function getCapas() {
-  const { deviations, capaByKey } = await loadDeviationData('CLIN', { as: 'user', days: null });
+  const { deviations, capaByKey } = await loadDeviationData(null, { as: 'user', days: null });
   const today = new Date().toISOString().slice(0, 10);
   return Object.values(capaByKey).map(capa => {
     const related = deviations.find(deviation => deviation.capa?.key === capa.key);
@@ -202,8 +204,16 @@ export async function getCapas() {
 }
 
 export async function getSiteTasks(site) {
-  const { mapping, config } = await getFieldMapping();
-  let jql = 'project = CLIN';
+  const [{ mapping, config }, scope] = await Promise.all([
+    getFieldMapping(),
+    getActiveProjectScope('user'),
+  ]);
+  const targetProject = scope.targetProjectKeys?.length
+    ? (scope.isAllProjects ? scope.targetProjectKeys : scope.targetProjectKeys[0])
+    : 'ALL';
+  let jql = targetProject !== 'ALL'
+    ? (Array.isArray(targetProject) ? `project in (${targetProject.join(', ')})` : `project = ${targetProject}`)
+    : 'issuetype is not EMPTY';
   if (site && site !== 'all') {
     const fieldNumber = /^customfield_(\d+)$/.exec(mapping.site)?.[1];
     if (!fieldNumber) throw new Error('The stored Site field mapping is invalid.');
@@ -216,7 +226,7 @@ export async function getSiteTasks(site) {
     issues = await searchAll(jql, ['summary', 'status', 'duedate', 'assignee', 'priority', mapping.site]);
   } catch {
     console.warn('getSiteTasks search failed; using the Protocol Deviation fallback.');
-    const fallbackJql = `project = CLIN AND issuetype = "${escapeJql(config.deviationIssueType)}" ORDER BY created DESC`;
+    const fallbackJql = `${deviationsInProject(targetProject, config.deviationIssueType, {}, mapping)} ORDER BY created DESC`;
     issues = await searchAll(fallbackJql, ['summary', 'status', 'duedate', 'assignee', 'priority', mapping.site]);
   }
   return issues.slice(0, 15).map(issue => {
@@ -237,10 +247,16 @@ export async function getSiteTasks(site) {
 }
 
 export async function getReports() {
-  const { mapping, config } = await getFieldMapping();
+  const [{ mapping, config }, scope] = await Promise.all([
+    getFieldMapping(),
+    getActiveProjectScope('user'),
+  ]);
+  const targetProject = scope.targetProjectKeys?.length
+    ? (scope.isAllProjects ? scope.targetProjectKeys : scope.targetProjectKeys[0])
+    : 'ALL';
   const fields = ['created', 'status', mapping.category, mapping.rootCause, mapping.site].filter(Boolean);
   const issues = await searchAll(
-    `project = CLIN AND issuetype = "${escapeJql(config.deviationIssueType)}"`,
+    deviationsInProject(targetProject, config.deviationIssueType, {}, mapping),
     fields,
   );
   const byCategory = {};

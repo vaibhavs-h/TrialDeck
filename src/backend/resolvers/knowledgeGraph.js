@@ -3,7 +3,6 @@ import { getAmendmentTrainingAnswer, buildKnowledgeGraph, parseKnowledgeQuestion
 import { loadDeviationData } from '../services/deviationData.js';
 import { getCreateMeta } from './writes.js';
 
-const PROJECT_KEY = 'CLIN';
 const MAX_GRAPH_RECORDS = 500;
 const TASK_FIELDS = [
   'key', 'summary', 'description', 'labels', 'status', 'duedate', 'assignee',
@@ -59,14 +58,21 @@ export async function queryKnowledgeGraph(question) {
   }
 
   try {
-    const deviationData = await loadDeviationData(PROJECT_KEY, {
+    const deviationData = await loadDeviationData(null, {
       as: 'user',
       days: null,
       max: MAX_GRAPH_RECORDS,
       includeCapas: false,
     });
     const siteFieldId = deviationData.config.fieldMap.site;
-    const jql = `project = ${PROJECT_KEY} AND labels = "${escapeJql('protocol-amendment')}"`;
+    const scope = deviationData.projectScope;
+    const targetProject = scope?.targetProjectKeys?.length
+      ? (scope.isAllProjects ? scope.targetProjectKeys : scope.targetProjectKeys[0])
+      : null;
+    const projectClause = targetProject
+      ? (Array.isArray(targetProject) ? `project in (${targetProject.join(', ')}) AND ` : `project = ${targetProject} AND `)
+      : '';
+    const jql = `${projectClause}labels = "${escapeJql('protocol-amendment')}"`;
     const [amendmentTasks, siteInfo] = await Promise.all([
       searchAll(jql, taskSearchFields(siteFieldId), 100, {
         as: 'user',
@@ -117,7 +123,7 @@ export async function queryKnowledgeGraph(question) {
         ...answer,
         graph,
         source: {
-          projectKey: PROJECT_KEY,
+          projectKey: scope?.selectedProject?.key || (scope?.isAllProjects ? 'ALL' : 'Active Project'),
           tasksScanned: amendmentTasks.length,
           deviationsScanned: deviationData.rawIssues.length,
           access: 'current-user',

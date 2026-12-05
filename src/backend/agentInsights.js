@@ -132,7 +132,7 @@ export async function findCrossSiteSignals(payload) {
  */
 export async function traceDeviation(payload) {
   const issueKey = payload?.issueKey;
-  if (!issueKey) return { error: 'Please provide issueKey (e.g. CLIN-12).' };
+  if (!issueKey) return { error: 'Please provide an issueKey (e.g. PROJ-12).' };
 
   try {
     const { deviation, rawIssue } = await loadIssueWithCapa(issueKey, 'user');

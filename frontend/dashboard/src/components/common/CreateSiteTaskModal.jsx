@@ -138,7 +138,7 @@ export default function CreateSiteTaskModal({ open, onClose, onCreated, defaultS
       <ConfirmModal
         open={confirmOpen}
         title="Confirm Site Task"
-        message="Create a site checkpoint Task in space CLIN. It will appear on the coordinator dashboard."
+        message="Create a site checkpoint Task in Jira. It will appear on the coordinator dashboard."
         confirmLabel="Create Task"
         loading={loading}
         error={error}

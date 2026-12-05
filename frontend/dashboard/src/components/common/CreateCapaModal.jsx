@@ -77,7 +77,7 @@ export default function CreateCapaModal({ open, onClose, onCreated, defaultDevia
                 type="text"
                 value={form.deviationKey}
                 onChange={(e) => setForm({ ...form, deviationKey: e.target.value })}
-                placeholder="e.g. CLIN-1"
+                placeholder="e.g. PROJ-1"
                 className={`${fieldCls} h-9 px-3 font-code`}
               />
             </div>
@@ -136,7 +136,7 @@ export default function CreateCapaModal({ open, onClose, onCreated, defaultDevia
       <ConfirmModal
         open={confirmOpen}
         title="Confirm CAPA Creation"
-        message={`This will create a new Task in Jira space CLIN and link it directly to ${form.deviationKey}.`}
+        message={`This will create a new Task in Jira and link it directly to ${form.deviationKey}.`}
         confirmLabel="Create & Link Task"
         loading={loading}
         error={error}

@@ -23,7 +23,7 @@ export default function DeviationDetailPage({ issueId }) {
       <div className="p-8 my-4 rounded border border-[#FFBDAD] bg-[#FFEBE6] text-[#DE350B] flex flex-col items-center gap-3">
         <span className="material-symbols-outlined text-[32px]">error</span>
         <span className="font-headline-sm text-headline-sm font-semibold">Could not load deviation {issueId}</span>
-        <span className="font-body-md text-body-md">{error || 'Issue not found in CLIN project.'}</span>
+        <span className="font-body-md text-body-md">{error || 'Issue not found in active project.'}</span>
         <div className="flex gap-2">
           <button
             type="button"

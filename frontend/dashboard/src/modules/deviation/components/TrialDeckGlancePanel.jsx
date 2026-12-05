@@ -150,7 +150,7 @@ export default function TrialDeckGlancePanel({ d, onUpdated }) {
           <span className="w-1.5 h-1.5 rounded-full bg-primary" />
           Live Jira Sync
         </span>
-        <span>TrialDeck CLIN</span>
+        <span>TrialDeck</span>
       </div>
 
       <CreateCapaModal

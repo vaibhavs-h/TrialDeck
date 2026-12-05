@@ -116,7 +116,7 @@ export default function AmendmentPage() {
         <nav aria-label="Breadcrumb" className="flex items-center gap-space-xs text-on-surface-variant font-body-md text-body-md">
           <a className="hover:text-on-surface transition-colors" href="#/">Projects</a>
           <span className="text-outline-variant font-code text-[11px]">/</span>
-          <a className="hover:text-on-surface transition-colors" href="#/">Clinical Operations (CLIN)</a>
+          <a className="hover:text-on-surface transition-colors" href="#/">Overview</a>
           <span className="text-outline-variant font-code text-[11px]">/</span>
           <span className="text-on-surface font-body-bold text-body-bold">Protocol Amendments</span>
         </nav>
@@ -220,7 +220,7 @@ export default function AmendmentPage() {
           analysis
             ? [
                 { label: 'Amendment', value: analysis.label },
-                { label: 'Jira project', value: analysis.projectKey || 'CLIN' },
+                { label: 'Jira project', value: analysis.projectKey || 'Active Project' },
                 { label: 'Sites', value: String(siteCount) },
                 { label: 'Tasks', value: String(selected.size) },
                 { label: 'Due date', value: new Date(`${analysis.dueDate}T00:00:00`).toLocaleDateString() },

@@ -158,7 +158,7 @@ export default function ReportDeviationDrawer({ open, onClose, onCreated, siteNa
             <div>
               <h2 className="font-headline-md text-[18px] leading-6 font-bold text-on-surface">Report Protocol Deviation</h2>
               <p className="font-body-md text-outline mt-0.5 text-[12px] leading-4">
-                Record a live Protocol Deviation in Jira project CLIN
+                Record a live Protocol Deviation in Jira
               </p>
             </div>
           </div>
@@ -173,7 +173,7 @@ export default function ReportDeviationDrawer({ open, onClose, onCreated, siteNa
               <Icon name="check_circle" className="text-[40px] text-[#00875A]" />
               <h3 className="font-headline-md font-bold text-[#006644]">Deviation Logged Successfully</h3>
               <p className="font-body-md text-[13px]">
-                Created Jira issue <a href={`#/deviation/${createdResult.key}`} onClick={handleClose} className="font-code font-bold underline">{createdResult.key}</a> in space CLIN.
+                Created Jira issue <a href={`#/deviation/${createdResult.key}`} onClick={handleClose} className="font-code font-bold underline">{createdResult.key}</a>.
               </p>
               <div className="flex gap-2 mt-2">
                 <a
@@ -347,7 +347,7 @@ export default function ReportDeviationDrawer({ open, onClose, onCreated, siteNa
               <div className="p-3 bg-surface-container-low rounded border border-outline-variant/50 text-[11px] text-outline flex items-start gap-2">
                 <Icon name="verified_user" className="text-primary text-[18px] shrink-0 mt-0.5" />
                 <span>
-                  Writes are signed as your Jira identity under space CLIN. Only pseudonymized Subject IDs are accepted.
+                  Writes are signed as your Jira identity. Only pseudonymized Subject IDs are accepted.
                 </span>
               </div>
             </>
@@ -379,7 +379,7 @@ export default function ReportDeviationDrawer({ open, onClose, onCreated, siteNa
       <ConfirmModal
         open={confirmOpen}
         title="Confirm Protocol Deviation"
-        message="Review the deviation details before submitting live to the Jira CLIN space. An audited issue will be created."
+        message="Review the deviation details before submitting live to Jira. An audited issue will be created."
         confirmLabel="Create Live in Jira"
         confirmTone="primary"
         loading={loading}
