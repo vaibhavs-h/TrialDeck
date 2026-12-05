@@ -461,7 +461,9 @@ test('runtime smoke tests: all resolvers and Rovo actions', async (t) => {
     const writeMethods = [];
     global.__forge_fetch__ = async (auth, path, init = {}) => {
       const method = String(init?.method || 'GET').toUpperCase();
-      if (method !== 'GET') writeMethods.push({ method, path: String(path) });
+      const url = String(path);
+      const isReadOnlyPost = method === 'POST' && (url.includes('/rest/api/3/search/jql') || url.includes('/graphql/twg'));
+      if (method !== 'GET' && !isReadOnlyPost) writeMethods.push({ method, path: url });
       return baseFetch(auth, path, init);
     };
     try {
