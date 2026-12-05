@@ -59,7 +59,7 @@ export function SitesPage() {
                 onClick={() => setSelectedSiteForTask(s.name)}
                 className="px-2.5 py-1 text-[12px] font-medium bg-[#0052CC] text-white rounded hover:bg-[#0065FF] transition-colors"
               >
-                + Checkpoint Task
+                Create site task
               </button>
             </div>
           </div>

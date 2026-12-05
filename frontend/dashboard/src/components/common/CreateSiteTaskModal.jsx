@@ -34,9 +34,13 @@ export default function CreateSiteTaskModal({ open, onClose, onCreated, defaultS
     setConfirmOpen(true);
   };
 
+  const prefixedTitle = form.site && form.title && !form.title.startsWith(`[${form.site}]`)
+    ? `[${form.site}] ${form.title.trim()}`
+    : (form.title || '').trim();
+
   const handleConfirm = async () => {
     try {
-      const res = await doCreate(form);
+      const res = await doCreate({ ...form, title: prefixedTitle });
       setConfirmOpen(false);
       onCreated?.(res);
       onClose();
@@ -145,7 +149,7 @@ export default function CreateSiteTaskModal({ open, onClose, onCreated, defaultS
         details={[
           { label: 'Site', value: form.site },
           { label: 'Type', value: form.type },
-          { label: 'Title', value: form.title },
+          { label: 'Title', value: prefixedTitle },
           { label: 'Target Due Date', value: form.dueDate || 'No due date set' }
         ]}
         onConfirm={handleConfirm}
