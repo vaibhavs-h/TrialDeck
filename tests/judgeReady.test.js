@@ -10,6 +10,7 @@ import {
   deviationsInProject,
 } from '../src/backend/lib/jql.js';
 import { textToAdf } from '../src/backend/agent.js';
+import { textToStorageHtml } from '../src/backend/services/confluence.js';
 import { getSampleDashboardData, SAMPLE_DEVIATIONS } from '../src/backend/services/sampleData.js';
 
 test('normalizeFieldName handles case, trim, whitespace collapse and punctuation', () => {
@@ -96,4 +97,24 @@ test('textToAdf accurately converts markdown headings, bold text, and bullet lis
   assert.equal(adf.content[2].type, 'bulletList');
   assert.equal(adf.content[2].content.length, 2);
   assert.equal(adf.content[2].content[0].type, 'listItem');
+});
+
+test('textToAdf and textToStorageHtml promote plain report section titles to headings', () => {
+  const report = `What happened
+- Visit occurred 3 days late.
+Impact (subject safety and data integrity)
+No safety impact.
+**Root cause:**
+Training gap.`;
+
+  const adf = textToAdf(report);
+  const headings = adf.content.filter(n => n.type === 'heading');
+  assert.equal(headings.length, 3);
+  assert.ok(headings.every(h => h.attrs.level === 3));
+
+  const html = textToStorageHtml(report);
+  assert.ok(html.includes('<h2>What happened</h2>'));
+  assert.ok(html.includes('<h2>Impact (subject safety and data integrity)</h2>'));
+  assert.ok(html.includes('<h2>Root cause</h2>'));
+  assert.ok(html.includes('<ul>\n<li>Visit occurred 3 days late.</li>\n</ul>'));
 });

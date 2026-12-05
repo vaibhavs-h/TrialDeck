@@ -35,6 +35,8 @@ function inlineNodes(line) {
     return nodes.length ? nodes : [{ type: 'text', text: ' ' }];
 }
 
+const SECTION_TITLE_RE = /^(?:\*\*)?(What happened|Impact(?:\s*\([^)]*\))?|Root cause|Corrective action|Preventive action|Related Historical Deviations|At a glance):?(?:\*\*)?:?$/i;
+
 export function textToAdf(text) {
     const content = [];
     let list = null;
@@ -42,10 +44,11 @@ export function textToAdf(text) {
         const line = raw.trimEnd();
         if (!line.trim()) { list = null; continue; }
         const h = line.match(/^#{1,6}\s+(.*)$/);
+        const s = !h ? line.trim().match(SECTION_TITLE_RE) : null;
         const b = line.match(/^[-*]\s+(.*)$/);
-        if (h) {
+        if (h || s) {
             list = null;
-            content.push({ type: 'heading', attrs: { level: 3 }, content: inlineNodes(h[1]) });
+            content.push({ type: 'heading', attrs: { level: 3 }, content: inlineNodes(h ? h[1] : s[1]) });
         } else if (b) {
             if (!list) { list = { type: 'bulletList', content: [] }; content.push(list); }
             list.content.push({

@@ -85,8 +85,10 @@ export async function listSpaces(limit = 25) {
   }
 }
 
+const SECTION_TITLE_RE = /^(?:\*\*)?(What happened|Impact(?:\s*\([^)]*\))?|Root cause|Corrective action|Preventive action|Related Historical Deviations|At a glance):?(?:\*\*)?:?$/i;
+
 /** Converts plain report text or markdown to simple Confluence storage XHTML. */
-function textToStorageHtml(text) {
+export function textToStorageHtml(text) {
   const lines = String(text).split('\n');
   const htmlParts = [];
   let inList = false;
@@ -98,10 +100,11 @@ function textToStorageHtml(text) {
       continue;
     }
     const h = line.match(/^#{1,6}\s+(.*)$/);
+    const s = !h ? line.match(SECTION_TITLE_RE) : null;
     const b = line.match(/^[-*]\s+(.*)$/);
-    if (h) {
+    if (h || s) {
       if (inList) { htmlParts.push('</ul>'); inList = false; }
-      htmlParts.push(`<h3>${h[1]}</h3>`);
+      htmlParts.push(`<h2>${h ? h[1] : s[1]}</h2>`);
     } else if (b) {
       if (!inList) { htmlParts.push('<ul>'); inList = true; }
       htmlParts.push(`<li>${b[1]}</li>`);
