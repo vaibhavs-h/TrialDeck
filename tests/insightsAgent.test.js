@@ -12,7 +12,7 @@ test('detectPatterns runs across deviations to surface repeat site clusters and 
     repeatAfterCapa: { windowDays: 90 },
   };
 
-  const alerts = detectPatterns(SAMPLE_DEVIATIONS, rules);
+  const alerts = detectPatterns(SAMPLE_DEVIATIONS, rules, Date.parse('2026-11-20T00:00:00Z'));
   assert.ok(alerts.length >= 2, 'Should detect pattern clusters in sample deviations');
 
   const siteCluster = alerts.find(a => a.rule === 'SITE_CLUSTER');
