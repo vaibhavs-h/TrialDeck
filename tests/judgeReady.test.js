@@ -170,3 +170,24 @@ test('textToAdf converts [text](url) to ADF link marks and --- to ADF rule nodes
   assert.equal(pageLink.text, 'Protocol Deviation Report - TRIAL-2');
   assert.equal(pageLink.marks[0].attrs.href, 'https://example.atlassian.net/wiki/spaces/CLIN/pages/123');
 });
+
+test('rankSimilarDeviations is symmetric: TRIAL-2/3/4 match each other, TRIAL-5 matches none', () => {
+  const tickets = [
+    { key: 'TRIAL-2', site: 'Site 4', rootCause: 'Training', protocolVersion: 'v2.2', summary: 'Visit window missed by 3 days' },
+    { key: 'TRIAL-3', site: 'Site 2', rootCause: 'Training', protocolVersion: 'v2.2', summary: 'Visit window missed by 2 days' },
+    { key: 'TRIAL-4', site: 'Site 4', rootCause: 'Training', protocolVersion: 'v2.2', summary: 'Visit window missed by 4 days' },
+    { key: 'TRIAL-5', site: 'Site 1', rootCause: 'Process', protocolVersion: 'v2.1', summary: 'Consent form signed on outdated version' },
+  ];
+
+  const matches = new Map(tickets.map(t => [t.key, new Set(rankSimilarDeviations(t, tickets).map(r => r.key))]));
+  for (const a of tickets) {
+    for (const b of tickets) {
+      if (a.key === b.key) continue;
+      assert.equal(matches.get(a.key).has(b.key), matches.get(b.key).has(a.key), `${a.key} <-> ${b.key} must be symmetric`);
+    }
+  }
+  assert.deepEqual([...matches.get('TRIAL-2')].sort(), ['TRIAL-3', 'TRIAL-4']);
+  assert.deepEqual([...matches.get('TRIAL-3')].sort(), ['TRIAL-2', 'TRIAL-4']);
+  assert.deepEqual([...matches.get('TRIAL-4')].sort(), ['TRIAL-2', 'TRIAL-3']);
+  assert.equal(matches.get('TRIAL-5').size, 0);
+});
