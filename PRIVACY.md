@@ -24,9 +24,10 @@ It reads and writes only inside your Atlassian site, using the permissions of th
 ## What the app stores in Forge storage
 The app stores only non-personal operational metadata in Atlassian Forge storage:
 - `trialdeck:field_mapping:v1`: Cached Jira custom field IDs (15-minute TTL).
-- `trialdeck:project_scope:v1`: User-selected active Jira project scope.
-- `app_settings`: Configured alert thresholds (e.g., target threshold = 15).
-- Internal operational graph records (linking amendment tasks to protocol versions).
+- `trialdeck:project_scope:v1`: User-selected active Jira project scope (`ALL` or project key).
+- `app_settings`: Configured alert thresholds (`targetThreshold`, `repeatIssueThreshold`, `overdueThresholdDays`).
+- `config:global`: Issue type names (`Protocol Deviation`, `CAPA`) and pattern detection thresholds.
+- `cache:<key>`, `aggregates:<projectKey>`, `alerts:<projectKey>`, `audit:<projectKey>`, `lock:<projectKey>`: Short-lived caches, reconciled site/category counts, pattern alerts, and reconciliation locks.
 No personal identifiers, patient records, or external credentials are ever stored.
 
 ## No real patient data

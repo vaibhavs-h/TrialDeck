@@ -432,7 +432,7 @@ export async function escalateCapa(payload) {
   if (!issueKey) throw new Error('issueKey is required.');
 
   // 1. Post escalation comment
-  const commentText = `⚠️ GCP ESCALATION NOTICE: Corrective action for deviation ${issueKey} has been formally escalated to the Lead Study Investigator and Clinical QA Safety Committee.`;
+  const commentText = `⚠️ ESCALATION NOTICE: Corrective action for deviation ${issueKey} has been formally escalated to the Lead Study Investigator and Clinical QA Safety Committee.`;
   const commentRes = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
     method: 'POST',
     headers: {

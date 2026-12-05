@@ -6,7 +6,7 @@ AI-powered clinical trial operations platform on Jira, Confluence, and Rovo that
 ---
 
 ## 💡 Inspiration
-Clinical trials are high-stakes, multi-million-dollar endeavors governed by strict regulatory standards (FDA 21 CFR Part 312, ICH GCP). Yet, protocol deviations—such as missed patient visit windows, temperature excursions in drug storage, or consent version mismatches—are routinely tracked in fragmented spreadsheets across clinical sites.
+Clinical trials are high-stakes, multi-million-dollar endeavors where protocol deviations—such as missed patient visit windows, temperature excursions in drug storage, or consent version mismatches—are routinely tracked in fragmented spreadsheets across clinical sites. Approval is recorded in the audit trail (who and when). Supports the process; not a validated system of record.
 
 When deviations are logged in silos:
 - Cross-site trends (e.g., three separate sites experiencing patient visit window violations due to the same scheduling ambiguity) go unnoticed until an audit.
@@ -62,7 +62,10 @@ We built **TrialDeck** to turn Atlassian Cloud into a real-time clinical trial c
 | :--- | :--- |
 | **Best Agents** | Ships 3 distinct `rovo:agent` modules (`deviation-reporter`, `amendment-analyst`, `trial-insights`) powered by 9 custom `action` modules. Employs citation verification and explicit human approval gates before any Jira or Confluence write. |
 | **Best MCP** | Implements the official `rovo:mcp` module (`trialdeck-mcp-server`), exposing 4 read-only clinical operations tools. Accompanied by open-source `skills/trialdeck/SKILL.md` and complete testing instructions in `MCP_TESTING.md`. |
-| **Best Teamwork Graph** | Consumes cross-product relationships via `requestTeamworkGraph` in `src/backend/services/teamworkGraph.js`, enriching deviation traces with linked work items. |
+
+<!-- TEAMWORK_GRAPH_NOTE_START -->
+> **Teamwork Graph Integration Note**: TrialDeck calls the Atlassian Teamwork Graph API (`requestTeamworkGraph` in `src/backend/services/teamworkGraph.js`) when the required graph scopes are granted, and falls back gracefully otherwise. As shipped, `manifest.yml` declares no graph scopes, so the **Best Teamwork Graph** prize is not claimed for this submission.
+<!-- TEAMWORK_GRAPH_NOTE_END -->
 
 ---
 

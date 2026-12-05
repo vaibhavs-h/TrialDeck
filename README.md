@@ -1,7 +1,8 @@
 # Clinical Trial Operations Hub (TrialDeck)
 
 > **Atlassian Codegeist 2026 Hackathon Submission**  
-> AI-powered clinical operations platform unifying Jira, Confluence, and Atlassian Rovo to manage protocol deviations, cross-site pattern clusters, and protocol amendments.
+> AI-powered clinical operations platform unifying Jira, Confluence, and Atlassian Rovo to manage protocol deviations, cross-site pattern clusters, and protocol amendments.  
+> *Supports the process; not a validated system of record.*
 
 [![Atlassian Forge](https://img.shields.io/badge/Platform-Atlassian%20Forge-blue.svg)](https://developer.atlassian.com/platform/forge/)
 [![Rovo Agents](https://img.shields.io/badge/Rovo-Agents%20%26%20MCP-purple.svg)](https://www.atlassian.com/software/rovo)

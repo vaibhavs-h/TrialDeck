@@ -2,6 +2,11 @@
 
 Welcome to **TrialDeck: Clinical Trial Operations Hub**! This guide allows judges to install and explore the full live functionality on any standard Jira site or Jira Cloud demo instance.
 
+> **Requirements & Install Permissions**:
+> - Requires **Jira** (and **Confluence** + **Rovo** for protocol amendment diffing and Rovo agents).
+> - Installing the app requires a **Jira/Confluence site administrator**.
+> - At install time, Atlassian asks for Jira scopes (`read:jira-work`, `read:jira-user`, `write:jira-work`, `storage:app`) and two Confluence permissions (`read:page:confluence`, `write:page:confluence`, plus `read:space:confluence`).
+
 ---
 
 ## ⚡ Zero Configuration: Instant Synthetic Mode
@@ -20,6 +25,7 @@ To see live Jira search, issue creation, and Rovo agent functionality:
 2. Click **Add Issue Type** (or **Create Work Type**):
    - **Name:** `Protocol Deviation`
    - **Type:** Standard Issue Type
+3. *(Optional for CAPA Register)*: Create a **`CAPA`** work type and link `CAPA` issues to `Protocol Deviation` issues using standard Jira issue links (`relates to` / `blocks`). The CAPA Register reads linked `CAPA` issues (`summary`, `status`, `duedate`, `assignee`).
 
 ---
 
@@ -43,7 +49,7 @@ In your project's field layout (or global Custom Fields), create the following c
 
 ## 📥 Step 3: Import Sample Tickets via CSV (1 Minute)
 
-A pre-packaged, validated CSV dataset is included in this repository at `sample-tickets.csv`:
+A pre-packaged CSV dataset is included in this repository at `sample-tickets.csv`:
 1. In Jira, click the **Settings** (gear icon) > **System** > **External System Import** > **CSV**.
 2. Upload [`sample-tickets.csv`](./sample-tickets.csv).
 3. Select your target Jira Project.
