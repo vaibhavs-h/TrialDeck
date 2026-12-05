@@ -131,16 +131,41 @@ export async function getDeviation(payload, context) {
     };
 }
 
+export function buildAtAGlanceBlock(key, standardData = {}, reportStatus = 'Draft') {
+    const lines = ['### At a glance'];
+    lines.push(`- **Ticket:** [${key}](/browse/${key})`);
+    if (standardData.site) lines.push(`- **Site:** ${standardData.site}`);
+    if (standardData.subjectId) lines.push(`- **Subject ID:** ${standardData.subjectId}`);
+    if (standardData.category) lines.push(`- **Category:** ${standardData.category}`);
+    if (standardData.protocolVersion) lines.push(`- **Protocol version:** ${standardData.protocolVersion}`);
+    if (standardData.dateDetected) lines.push(`- **Date detected:** ${standardData.dateDetected}`);
+    lines.push(`- **Report status:** ${reportStatus || 'Draft'}`);
+    return lines.join('\n');
+}
+
+const REPORT_FOOTER = 'AI-generated draft saved after user confirmation. Supports the process; not a validated system of record.';
+
 // ---- action 2: save the approved draft as a comment and update report status ----
 export async function saveReportDraft(payload, context) {
     const key = pickIssueKey(payload, context);
     const text = payload?.reportText;
     if (!key || !text) return { error: 'issueKey and reportText are required.' };
 
+    let devData = {};
+    try {
+        const dev = await getDeviation({ issueKey: key }, context);
+        if (!dev?.error) devData = dev.standardData || {};
+    } catch {
+        // best-effort
+    }
+
+    const atAGlance = buildAtAGlanceBlock(key, devData, 'Draft');
+    const bodyWithHeaderFooter = `${atAGlance}\n\n${text.trim()}\n\n---\n${REPORT_FOOTER}`;
+
     let confluencePage = null;
-    let commentText = text.trim().startsWith('AI DRAFT')
-        ? text
-        : `AI DRAFT (saved after user confirmation)\n\n${text}`;
+    let commentText = bodyWithHeaderFooter.startsWith('AI DRAFT')
+        ? bodyWithHeaderFooter
+        : `AI DRAFT (saved after user confirmation)\n\n${bodyWithHeaderFooter}`;
 
     // Optional Confluence Page creation if a space is available
     let targetSpace = null;
@@ -151,9 +176,9 @@ export async function saveReportDraft(payload, context) {
                 || spaces.find(s => /clinical|trial/i.test(`${s.name || ''} ${s.key || ''}`))
                 || spaces[0];
             const title = `Protocol Deviation Report - ${key} (${new Date().toISOString().slice(0, 10)})`;
-            confluencePage = await createReportPage({ spaceId: targetSpace.id, title, text });
+            confluencePage = await createReportPage({ spaceId: targetSpace.id, title, text: bodyWithHeaderFooter });
             if (confluencePage?.url) {
-                commentText = `${commentText}\n\n---\n**Confluence Report Page (${targetSpace.name || targetSpace.key}):** [${confluencePage.title}](${confluencePage.url})`;
+                commentText = `${commentText}\n\n**Confluence Report Page (${targetSpace.name || targetSpace.key}):** [${confluencePage.title}](${confluencePage.url})`;
             }
         }
     } catch (confluenceErr) {

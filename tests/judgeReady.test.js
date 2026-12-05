@@ -9,7 +9,7 @@ import {
   deviationsInWindow,
   deviationsInProject,
 } from '../src/backend/lib/jql.js';
-import { rankSimilarDeviations, textToAdf } from '../src/backend/agent.js';
+import { buildAtAGlanceBlock, rankSimilarDeviations, textToAdf } from '../src/backend/agent.js';
 import { textToStorageHtml } from '../src/backend/services/confluence.js';
 import { getSampleDashboardData, SAMPLE_DEVIATIONS } from '../src/backend/services/sampleData.js';
 
@@ -136,4 +136,18 @@ test('rankSimilarDeviations ranks TRIAL-4 above TRIAL-5 for TRIAL-3 with explain
   assert.equal(ranked[0].key, 'TRIAL-4');
   assert.ok(ranked[0].reason.includes('same root cause: Training'));
   assert.ok(ranked[0].reason.includes('same protocol version: v2.2'));
+});
+
+test('buildAtAGlanceBlock includes non-empty fields, Jira link, and Report status', () => {
+  const block = buildAtAGlanceBlock('TRIAL-3', {
+    site: 'Site 2',
+    subjectId: 'SUBJ-0012',
+    category: '',
+    protocolVersion: 'v2.2',
+  }, 'Draft');
+  assert.ok(block.includes('[TRIAL-3](/browse/TRIAL-3)'));
+  assert.ok(block.includes('**Site:** Site 2'));
+  assert.ok(block.includes('**Subject ID:** SUBJ-0012'));
+  assert.ok(!block.includes('**Category:**'));
+  assert.ok(block.includes('**Report status:** Draft'));
 });
