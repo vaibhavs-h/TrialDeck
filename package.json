@@ -6,7 +6,8 @@
   "scripts": {
     "dev:dashboard": "vite",
     "build:dashboard": "vite build",
-    "test": "node --test tests/feature2.test.js tests/knowledgeGraph.test.js tests/judgeReady.test.js tests/amendmentAgent.test.js tests/insightsAgent.test.js tests/teamworkGraph.test.js tests/moduleContract.test.js tests/amendmentTaskExecution.test.js",
+    "lint:js": "eslint src/backend frontend/dashboard/src frontend/panel",
+    "test": "npm run lint:js && node --test tests/feature2.test.js tests/knowledgeGraph.test.js tests/judgeReady.test.js tests/amendmentAgent.test.js tests/insightsAgent.test.js tests/teamworkGraph.test.js tests/moduleContract.test.js tests/amendmentTaskExecution.test.js",
     "test:feature2": "node --test tests/feature2.test.js tests/knowledgeGraph.test.js tests/judgeReady.test.js tests/amendmentAgent.test.js tests/insightsAgent.test.js tests/teamworkGraph.test.js tests/moduleContract.test.js tests/amendmentTaskExecution.test.js",
     "deploy": "npm run build:dashboard && forge deploy",
     "deploy:prod": "npm run build:dashboard && forge deploy -e production"
@@ -29,8 +30,11 @@
     "node": ">=22.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@vitejs/plugin-react": "^4.3.0",
     "autoprefixer": "^10.6.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
     "postcss": "^8.5.32",
     "tailwindcss": "^3.4.19",
     "vite": "^5.4.0"
