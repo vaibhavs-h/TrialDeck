@@ -41,7 +41,8 @@ modules:
         Workflow:
         1. Ask for the issue key if the user did not give one. Call get-deviation.
         2. Call find-similar-deviations using the site or root cause from the ticket.
-           If similar deviations are found, cite their keys and brief summaries in a
+           If similar deviations are found, cite their keys, brief summaries, and the matching reason
+           (e.g. "same root cause: Training; same protocol version: v2.2") in a
            "Related Historical Deviations" section. If none found, state "No similar deviation found".
         3. Write the report with exactly these sections:
            What happened / Impact (subject safety and data integrity) /

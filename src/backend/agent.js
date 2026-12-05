@@ -206,44 +206,144 @@ export async function saveReportDraft(payload, context) {
     };
 }
 
-// ---- action 3: find similar deviations ----
-export async function findSimilarDeviations(payload, context) {
-    const key = pickIssueKey(payload, context);
-    const site = payload?.site;
-    const rootCause = payload?.rootCause;
-    const summary = payload?.summary;
+const SIMILAR_STOP_WORDS = new Set([
+    'the', 'and', 'for', 'with', 'from', 'that', 'this', 'were', 'have', 'been',
+    'into', 'over', 'under', 'after', 'before', 'during', 'without', 'within',
+    'about', 'by', 'on', 'in', 'to', 'of', 'at', 'or', 'an', 'as', 'is',
+    'version', 'protocol', 'deviation', 'deviations', 'site', 'sites', 'study',
+    'trial', 'days', 'day', 'outdated', 'form', 'signed',
+]);
 
-    let jqlParts = ['issuetype = "Protocol Deviation"'];
-    if (key) {
-        jqlParts.push(`key != "${key}"`);
-    }
-
-    if (site) {
-        jqlParts.push(`(text ~ "${site}" OR description ~ "${site}")`);
-    } else if (rootCause) {
-        jqlParts.push(`(text ~ "${rootCause}" OR description ~ "${rootCause}")`);
-    } else if (summary) {
-        // extract alphanumeric words
-        const words = summary.replace(/[^a-zA-Z0-9\s]/g, ' ')
+function summaryTerms(text) {
+    return [...new Set(
+        String(text || '')
+            .toLowerCase()
+            .replace(/[^a-z0-9\s]/g, ' ')
             .split(/\s+/)
-            .filter(w => w.length > 3)
-            .slice(0, 3);
-        if (words.length > 0) {
-            jqlParts.push(`text ~ "${words.join(' ')}"`);
+            .filter(w => w.length >= 3 && !SIMILAR_STOP_WORDS.has(w) && !/^\d+$/.test(w))
+    )];
+}
+
+export function rankSimilarDeviations(target, candidates) {
+    const targetTerms = new Set(summaryTerms(target?.summary));
+    const targetRc = String(target?.rootCause || '').trim();
+    const targetPv = String(target?.protocolVersion || '').trim();
+    const targetSite = String(target?.site || '').trim();
+    const targetCat = String(target?.category || '').trim().toLowerCase();
+
+    const scored = [];
+    for (const cand of candidates || []) {
+        if (!cand?.key || cand.key === target?.key) continue;
+        const reasons = [];
+        let score = 0;
+
+        const rc = String(cand.rootCause || '').trim();
+        if (targetRc && rc && rc !== 'Not specified' && rc.toLowerCase() === targetRc.toLowerCase()) {
+            score += 3;
+            reasons.push(`same root cause: ${rc}`);
+        }
+
+        const candTerms = summaryTerms(cand.summary);
+        const shared = candTerms.filter(t => targetTerms.has(t));
+        const cat = String(cand.category || '').trim().toLowerCase();
+        if (shared.length > 0) {
+            score += 2;
+            reasons.push(`shared summary terms: ${shared.slice(0, 3).join(', ')}`);
+        } else if (targetCat && cat && cat === targetCat) {
+            score += 2;
+            reasons.push(`same category: ${cand.category}`);
+        }
+
+        const pv = String(cand.protocolVersion || '').trim();
+        if (targetPv && pv && pv.toLowerCase() === targetPv.toLowerCase()) {
+            score += 2;
+            reasons.push(`same protocol version: ${pv}`);
+        }
+
+        const site = String(cand.site || '').trim();
+        if (targetSite && site && site !== 'Unassigned' && site.toLowerCase() === targetSite.toLowerCase()) {
+            score += 1;
+            reasons.push(`same site: ${site}`);
+        }
+
+        if (reasons.length >= 2) {
+            scored.push({
+                key: cand.key,
+                summary: cand.summary || '',
+                status: cand.status || '',
+                created: cand.created || '',
+                reason: reasons.join('; '),
+                score,
+                signalCount: reasons.length,
+            });
         }
     }
 
-    const jql = jqlParts.join(' AND ') + ' ORDER BY created DESC';
+    return scored
+        .sort((a, b) => b.score - a.score || a.key.localeCompare(b.key))
+        .slice(0, 5);
+}
+
+// ---- action 3: find similar deviations ----
+export async function findSimilarDeviations(payload, context) {
+    const key = pickIssueKey(payload, context);
+    let target = {
+        key,
+        site: payload?.site || '',
+        rootCause: payload?.rootCause || '',
+        protocolVersion: payload?.protocolVersion || '',
+        category: payload?.category || '',
+        summary: payload?.summary || '',
+    };
+
+    let mapping = {};
     try {
-        const issues = await searchAll(jql, ['summary', 'status', 'created'], 5, { as: 'user', max: 5 });
+        const m = await getResolvedFieldMapping('user');
+        mapping = m.mapping || {};
+    } catch {
+        // fallback
+    }
+
+    if (key && (!target.summary || !target.rootCause)) {
+        try {
+            const dev = await getDeviation({ issueKey: key }, context);
+            if (!dev?.error) {
+                target = {
+                    key,
+                    site: target.site || dev.standardData?.site || '',
+                    rootCause: target.rootCause || dev.standardData?.rootCause || '',
+                    protocolVersion: target.protocolVersion || dev.standardData?.protocolVersion || '',
+                    category: target.category || dev.standardData?.category || '',
+                    summary: target.summary || dev.summary || '',
+                };
+            }
+        } catch {
+            // fallback
+        }
+    }
+
+    const fields = [
+        'summary', 'status', 'created',
+        mapping.site, mapping.rootCause, mapping.protocolVersion, mapping.category,
+    ].filter(Boolean);
+
+    const jql = 'issuetype = "Protocol Deviation" ORDER BY created DESC';
+    try {
+        const issues = await searchAll(jql, fields, 100, { as: 'user', max: 200 });
+        const candidates = issues.map(iss => ({
+            key: iss.key,
+            summary: iss.fields?.summary || '',
+            status: iss.fields?.status?.name || '',
+            created: iss.fields?.created || '',
+            site: mapping.site ? valueToText(iss.fields?.[mapping.site]) : '',
+            rootCause: mapping.rootCause ? valueToText(iss.fields?.[mapping.rootCause]) : '',
+            protocolVersion: mapping.protocolVersion ? valueToText(iss.fields?.[mapping.protocolVersion]) : '',
+            category: mapping.category ? valueToText(iss.fields?.[mapping.category]) : '',
+        }));
+        const similarDeviations = rankSimilarDeviations(target, candidates);
         return {
-            similarDeviations: issues.map(iss => ({
-                key: iss.key,
-                summary: iss.fields?.summary || '',
-                status: iss.fields?.status?.name || '',
-                created: iss.fields?.created || '',
-            })),
-            count: issues.length,
+            similarDeviations,
+            count: similarDeviations.length,
         };
     } catch (err) {
         return {

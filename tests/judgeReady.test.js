@@ -9,7 +9,7 @@ import {
   deviationsInWindow,
   deviationsInProject,
 } from '../src/backend/lib/jql.js';
-import { textToAdf } from '../src/backend/agent.js';
+import { rankSimilarDeviations, textToAdf } from '../src/backend/agent.js';
 import { textToStorageHtml } from '../src/backend/services/confluence.js';
 import { getSampleDashboardData, SAMPLE_DEVIATIONS } from '../src/backend/services/sampleData.js';
 
@@ -117,4 +117,23 @@ Training gap.`;
   assert.ok(html.includes('<h2>Impact (subject safety and data integrity)</h2>'));
   assert.ok(html.includes('<h2>Root cause</h2>'));
   assert.ok(html.includes('<ul>\n<li>Visit occurred 3 days late.</li>\n</ul>'));
+});
+
+test('rankSimilarDeviations ranks TRIAL-4 above TRIAL-5 for TRIAL-3 with explainable reasons', () => {
+  const trial3 = {
+    key: 'TRIAL-3',
+    site: 'Site 2',
+    rootCause: 'Training',
+    protocolVersion: 'v2.2',
+    summary: 'Visit window missed by 2 days',
+  };
+  const candidates = [
+    { key: 'TRIAL-4', site: 'Site 1', rootCause: 'Training', protocolVersion: 'v2.2', summary: 'Visit window missed by 4 days' },
+    { key: 'TRIAL-5', site: 'Site 3', rootCause: 'Consent', protocolVersion: 'v2.2', summary: 'Consent form signed on outdated version' },
+  ];
+  const ranked = rankSimilarDeviations(trial3, candidates);
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].key, 'TRIAL-4');
+  assert.ok(ranked[0].reason.includes('same root cause: Training'));
+  assert.ok(ranked[0].reason.includes('same protocol version: v2.2'));
 });
