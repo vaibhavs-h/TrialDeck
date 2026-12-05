@@ -8,6 +8,7 @@ import {
 } from '../lib/jira.js';
 import { getResolvedFieldMapping } from '../lib/fields.js';
 import { getActiveProjectScope } from '../lib/projects.js';
+import { listSpaces } from '../services/confluence.js';
 
 /**
  * Converts a plain string to simple Atlassian Document Format (ADF)
@@ -611,6 +612,10 @@ export async function updateDeviation(payload) {
   return { ok: true, issueKey };
 }
 
+export async function getConfluenceSpaces() {
+  return listSpaces(50);
+}
+
 /**
  * Resolver: getSettings()
  */
@@ -618,7 +623,8 @@ export async function getSettings() {
   const defaultSettings = {
     overdueThresholdDays: 0,
     targetThreshold: 15,
-    repeatIssueThreshold: 2
+    repeatIssueThreshold: 2,
+    confluenceSpaceId: ''
   };
   try {
     const saved = await kvs.get('app_settings');
@@ -633,11 +639,12 @@ export async function getSettings() {
  * Resolver: saveSettings(newSettings)
  */
 export async function saveSettings(payload) {
-  const { overdueThresholdDays, targetThreshold, repeatIssueThreshold } = payload || {};
+  const { overdueThresholdDays, targetThreshold, repeatIssueThreshold, confluenceSpaceId } = payload || {};
   const settingsToSave = {
     overdueThresholdDays: Number(overdueThresholdDays ?? 0),
     targetThreshold: Number(targetThreshold ?? 15),
-    repeatIssueThreshold: Number(repeatIssueThreshold ?? 2)
+    repeatIssueThreshold: Number(repeatIssueThreshold ?? 2),
+    confluenceSpaceId: confluenceSpaceId ? String(confluenceSpaceId) : ''
   };
 
   await kvs.set('app_settings', settingsToSave);

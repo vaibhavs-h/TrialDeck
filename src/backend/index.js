@@ -29,7 +29,8 @@ import {
   transitionIssue,
   updateDeviation,
   getSettings,
-  saveSettings
+  saveSettings,
+  getConfluenceSpaces
 } from './resolvers/writes.js';
 import { queryKnowledgeGraph } from './resolvers/knowledgeGraph.js';
 
@@ -70,6 +71,7 @@ resolver.define('transitionIssue', ({ payload }) => transitionIssue(payload));
 resolver.define('updateDeviation', ({ payload }) => updateDeviation(payload));
 resolver.define('getSettings', () => getSettings());
 resolver.define('saveSettings', ({ payload }) => saveSettings(payload));
+resolver.define('getConfluenceSpaces', () => getConfluenceSpaces());
 resolver.define('queryKnowledgeGraph', ({ payload }) => queryKnowledgeGraph(payload?.query));
 
 export const handler = resolver.getDefinitions();

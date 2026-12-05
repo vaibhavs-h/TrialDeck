@@ -10,6 +10,7 @@ export default function SettingsPage() {
 
   const [scopeData, setScopeData] = useState(null);
   const [selectedScope, setSelectedScope] = useState('ALL');
+  const [spaces, setSpaces] = useState([]);
   const [form, setForm] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
@@ -20,6 +21,9 @@ export default function SettingsPage() {
         setScopeData(res);
         if (res?.selectedScope) setSelectedScope(res.selectedScope);
       })
+      .catch(() => {});
+    invoke('getConfluenceSpaces')
+      .then(res => setSpaces(Array.isArray(res) ? res : []))
       .catch(() => {});
   }, []);
 
@@ -90,6 +94,25 @@ export default function SettingsPage() {
               <option value="ALL">All Projects (Multi-Project Hub)</option>
               {(scopeData?.detectedProjects || []).map(p => (
                 <option key={p.key} value={p.key}>{p.name} ({p.key})</option>
+              ))}
+            </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <label className="block font-headline-sm text-headline-sm text-[#172B4D] mb-1">
+              Target Confluence Space
+            </label>
+            <p className="font-body-md text-[12px] text-[#6B778C] mb-2">
+              Space where Deviation Reporter publishes draft report pages. Defaults to a space matching &quot;Clinical&quot; or &quot;Trial&quot;, otherwise the first available space.
+            </p>
+            <select
+              value={settings.confluenceSpaceId || ''}
+              onChange={(e) => setForm({ ...settings, confluenceSpaceId: e.target.value })}
+              className="h-9 px-3 border border-[#DFE1E6] rounded font-body-md text-body-md bg-white max-w-sm w-full"
+            >
+              <option value="">Auto (Clinical / Trial space, or first available)</option>
+              {spaces.map(s => (
+                <option key={s.id} value={s.id}>{s.name} ({s.key})</option>
               ))}
             </select>
           </div>

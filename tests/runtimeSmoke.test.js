@@ -330,6 +330,10 @@ test('runtime smoke tests: all resolvers and Rovo actions', async (t) => {
 
     const draft = await agent.saveReportDraft({ issueKey: 'TD-1', reportText: '## Summary\nDraft text.' });
     assert.equal(draft.saved, true);
+    assert.equal(draft.confluenceSpace?.key, 'PROT');
+
+    const spaces = await invokeResolver('getConfluenceSpaces');
+    assert.equal(spaces.length, 1);
 
     const sim = await agent.findSimilarDeviations({ issueKey: 'TD-1' });
     assert.ok(Array.isArray(sim.similarDeviations));

@@ -2,6 +2,7 @@ import api, { route } from '@forge/api';
 import { getResolvedFieldMapping } from './lib/fields.js';
 import { searchAll } from './lib/jira.js';
 import { createReportPage, listSpaces } from './services/confluence.js';
+import { getSettings } from './resolvers/writes.js';
 
 // ---- helpers ----
 // ADF [Atlassian Document Format, the JSON format Jira uses for rich text] -> plain text
@@ -142,14 +143,17 @@ export async function saveReportDraft(payload, context) {
         : `AI DRAFT (saved after user confirmation)\n\n${text}`;
 
     // Optional Confluence Page creation if a space is available
+    let targetSpace = null;
     try {
-        const spaces = await listSpaces(10);
+        const [spaces, settings] = await Promise.all([listSpaces(50), getSettings()]);
         if (spaces.length > 0) {
-            const spaceId = spaces[0].id;
+            targetSpace = (settings?.confluenceSpaceId && spaces.find(s => String(s.id) === String(settings.confluenceSpaceId)))
+                || spaces.find(s => /clinical|trial/i.test(`${s.name || ''} ${s.key || ''}`))
+                || spaces[0];
             const title = `Protocol Deviation Report - ${key} (${new Date().toISOString().slice(0, 10)})`;
-            confluencePage = await createReportPage({ spaceId, title, text });
+            confluencePage = await createReportPage({ spaceId: targetSpace.id, title, text });
             if (confluencePage?.url) {
-                commentText = `${text}\n\n---\n**Confluence Report Page:** [${confluencePage.title}](${confluencePage.url})`;
+                commentText = `${commentText}\n\n---\n**Confluence Report Page (${targetSpace.name || targetSpace.key}):** [${confluencePage.title}](${confluencePage.url})`;
             }
         }
     } catch (confluenceErr) {
@@ -198,6 +202,7 @@ export async function saveReportDraft(payload, context) {
         status: 'Draft',
         statusUpdated,
         confluencePageUrl: confluencePage?.url || null,
+        confluenceSpace: targetSpace ? { id: targetSpace.id, key: targetSpace.key, name: targetSpace.name } : null,
     };
 }
 
