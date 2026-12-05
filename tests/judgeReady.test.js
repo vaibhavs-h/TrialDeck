@@ -202,3 +202,56 @@ test('selectTargetSpace prefers Clinical/Trial space and avoids EO when another 
   assert.equal(selectTargetSpace(spaces.slice(0, 2), '').key, 'ENG');
   assert.equal(selectTargetSpace(spaces, '1').key, 'EO');
 });
+
+test('TRIAL-2 report shape: Jira ADF and Confluence HTML contain At a glance, 5 headings, similar deviations, and footer', () => {
+  const header = buildAtAGlanceBlock('TRIAL-2', {
+    site: 'Site 4',
+    subjectId: 'SUBJ-0022',
+    category: 'Minor',
+    protocolVersion: 'v2.2',
+    dateDetected: '2026-11-28',
+  }, 'Draft');
+
+  const body = `${header}
+
+What happened
+Visit window missed by 3 days.
+
+Impact (subject safety and data integrity)
+No subject safety impact.
+
+Root cause
+Training
+
+Corrective action
+Re-train coordinator.
+
+Preventive action
+Add calendar reminder.
+
+Related Historical Deviations
+- TRIAL-3: Visit window missed by 2 days (same root cause: Training; same protocol version: v2.2)
+- TRIAL-4: Visit window missed by 4 days (same root cause: Training; same protocol version: v2.2)
+
+---
+AI-generated draft saved after user confirmation. Supports the process; not a validated system of record.`;
+
+  const adf = textToAdf(body);
+  const adfHeadings = adf.content.filter(n => n.type === 'heading').map(n => n.content.map(c => c.text).join(''));
+  assert.ok(adfHeadings.includes('At a glance'));
+  assert.ok(adfHeadings.includes('What happened'));
+  assert.ok(adfHeadings.includes('Impact (subject safety and data integrity)'));
+  assert.ok(adfHeadings.includes('Root cause'));
+  assert.ok(adfHeadings.includes('Corrective action'));
+  assert.ok(adfHeadings.includes('Preventive action'));
+  assert.ok(adf.content.some(n => n.type === 'rule'));
+  assert.ok(JSON.stringify(adf).includes('AI-generated draft saved after user confirmation. Supports the process; not a validated system of record.'));
+
+  const html = textToStorageHtml(body);
+  assert.ok(html.includes('<h2>At a glance</h2>'));
+  assert.ok(html.includes('<h2>What happened</h2>'));
+  assert.ok(html.includes('<h2>Root cause</h2>'));
+  assert.ok(html.includes('TRIAL-3'));
+  assert.ok(html.includes('same root cause: Training'));
+  assert.ok(html.includes('AI-generated draft saved after user confirmation. Supports the process; not a validated system of record.'));
+});
