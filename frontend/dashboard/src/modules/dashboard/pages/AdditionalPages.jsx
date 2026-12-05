@@ -9,7 +9,17 @@ export function SitesPage() {
   const [selectedSiteForTask, setSelectedSiteForTask] = useState(null);
 
   if (loading) return <div className="p-8 text-center text-[#6B778C]">Loading trial sites...</div>;
-  if (error) return <div className="p-8 text-center text-[#DE350B]">Error: {error}</div>;
+  if (error) {
+    return (
+      <div className="p-8 my-4 rounded border border-[#FFBDAD] bg-[#FFEBE6] text-[#DE350B] flex flex-col items-center gap-3">
+        <span className="font-semibold">Error loading trial sites</span>
+        <span className="text-[13px]">{error}</span>
+        <button type="button" onClick={() => refetch()} className="px-4 py-1.5 bg-[#DE350B] text-white rounded text-[13px] font-medium">
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col w-full pb-12">
@@ -82,7 +92,17 @@ export function CapaPage() {
   const { execute: doEscalate, loading: escalating, error: escalateError } = useMutation('escalateCapa');
 
   if (loading) return <div className="p-8 text-center text-[#6B778C]">Loading CAPA register...</div>;
-  if (error) return <div className="p-8 text-center text-[#DE350B]">Error: {error}</div>;
+  if (error) {
+    return (
+      <div className="p-8 my-4 rounded border border-[#FFBDAD] bg-[#FFEBE6] text-[#DE350B] flex flex-col items-center gap-3">
+        <span className="font-semibold">Error loading CAPA register</span>
+        <span className="text-[13px]">{error}</span>
+        <button type="button" onClick={() => refetch()} className="px-4 py-1.5 bg-[#DE350B] text-white rounded text-[13px] font-medium">
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   const handleMarkDone = async () => {
     if (!confirmDoneTarget) return;
@@ -185,7 +205,17 @@ export function CapaPage() {
             ))}
             {(!capas || capas.length === 0) && (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-[#6B778C]">No CAPA actions currently registered.</td>
+                <td colSpan={8} className="px-4 py-8 text-center text-[#6B778C]">
+                  No CAPA actions currently registered. Create a CAPA work item and link it to a Protocol Deviation — see{' '}
+                  <a
+                    href="https://github.com/vaibhavs-h/TrialDeck/blob/main/SETUP.md"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#0052CC] underline font-medium"
+                  >
+                    SETUP.md
+                  </a>.
+                </td>
               </tr>
             )}
           </tbody>
@@ -234,10 +264,20 @@ export function CapaPage() {
 }
 
 export function ReportsPage() {
-  const { data: report, loading, error } = useReports();
+  const { data: report, loading, error, refetch } = useReports();
 
   if (loading) return <div className="p-8 text-center text-[#6B778C]">Loading compliance reports...</div>;
-  if (error) return <div className="p-8 text-center text-[#DE350B]">Error: {error}</div>;
+  if (error) {
+    return (
+      <div className="p-8 my-4 rounded border border-[#FFBDAD] bg-[#FFEBE6] text-[#DE350B] flex flex-col items-center gap-3">
+        <span className="font-semibold">Error loading reports</span>
+        <span className="text-[13px]">{error}</span>
+        <button type="button" onClick={() => refetch()} className="px-4 py-1.5 bg-[#DE350B] text-white rounded text-[13px] font-medium">
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col w-full pb-12">
