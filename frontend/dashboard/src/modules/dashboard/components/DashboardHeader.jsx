@@ -23,10 +23,16 @@ export default function DashboardHeader({
   exportData = [],
 }) {
   const [range, setRange] = useState(selectedRange);
+  const [toast, setToast] = useState(null);
 
-  const handleExportCsv = () => {
+  const showToast = (message, tone = 'info') => {
+    setToast({ message, tone });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const handleCopyCsv = async () => {
     if (!exportData || exportData.length === 0) {
-      alert('No deviation records available to export.');
+      showToast('No deviation records available to copy.', 'warning');
       return;
     }
     const headers = ['Key', 'Summary', 'Site', 'Category', 'Severity', 'Subject ID', 'Status', 'CAPA Due', 'Date Detected', 'Root Cause'];
@@ -59,19 +65,12 @@ export default function DashboardHeader({
     ].join('\r\n');
 
     const csvContent = metadataHeader + headers.join(',') + '\r\n' + rows.join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `trialdeck-deviations-${selectedSite || 'all'}-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-  };
-
-  const handlePrint = () => {
-    window.print();
+    try {
+      await navigator.clipboard.writeText(csvContent);
+      showToast(`Copied ${exportData.length} record(s) as CSV to clipboard.`, 'success');
+    } catch {
+      showToast('Clipboard access was blocked by the browser.', 'warning');
+    }
   };
 
   return (
@@ -116,24 +115,26 @@ export default function DashboardHeader({
 
         <button
           type="button"
-          onClick={handleExportCsv}
+          onClick={handleCopyCsv}
           className={btnCls}
-          title="Export live filtered deviations to CSV"
+          title="Copy filtered deviations as CSV to clipboard"
         >
-          <Icon name="download" className="text-[18px] text-[#5E6C84]" />
-          <span>Export CSV</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handlePrint}
-          className={btnCls}
-          title="Print or save as PDF"
-        >
-          <Icon name="print" className="text-[18px] text-[#5E6C84]" />
-          <span>Print</span>
+          <Icon name="content_copy" className="text-[18px] text-[#5E6C84]" />
+          <span>Copy CSV</span>
         </button>
       </div>
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded shadow-lg border text-[13px] font-medium ${
+            toast.tone === 'success'
+              ? 'bg-[#E3FCEF] border-[#ABF5D1] text-[#006644]'
+              : 'bg-[#FFFAE6] border-[#FFE380] text-[#172B4D]'
+          }`}
+        >
+          {toast.message}
+        </div>
+      )}
     </div>
   );
 }
