@@ -7,8 +7,8 @@
     "dev:dashboard": "vite",
     "build:dashboard": "vite build",
     "lint:js": "eslint src/backend frontend/dashboard/src frontend/panel",
-    "test": "npm run lint:js && node --test tests/feature2.test.js tests/knowledgeGraph.test.js tests/judgeReady.test.js tests/amendmentAgent.test.js tests/insightsAgent.test.js tests/teamworkGraph.test.js tests/moduleContract.test.js tests/amendmentTaskExecution.test.js",
-    "test:feature2": "node --test tests/feature2.test.js tests/knowledgeGraph.test.js tests/judgeReady.test.js tests/amendmentAgent.test.js tests/insightsAgent.test.js tests/teamworkGraph.test.js tests/moduleContract.test.js tests/amendmentTaskExecution.test.js",
+    "test": "npm run lint:js && node --test tests/feature2.test.js tests/knowledgeGraph.test.js tests/judgeReady.test.js tests/amendmentAgent.test.js tests/insightsAgent.test.js tests/teamworkGraph.test.js tests/moduleContract.test.js tests/amendmentTaskExecution.test.js tests/runtimeSmoke.test.js",
+    "test:feature2": "node --test tests/feature2.test.js tests/knowledgeGraph.test.js tests/judgeReady.test.js tests/amendmentAgent.test.js tests/insightsAgent.test.js tests/teamworkGraph.test.js tests/moduleContract.test.js tests/amendmentTaskExecution.test.js tests/runtimeSmoke.test.js",
     "deploy": "npm run build:dashboard && forge deploy",
     "deploy:prod": "npm run build:dashboard && forge deploy -e production"
   },
