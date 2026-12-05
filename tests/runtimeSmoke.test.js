@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { kvs } from '@forge/kvs';
 import { handler } from '../src/backend/index.js';
+import { filterDeviations } from '../src/backend/services/deviationData.js';
+import { findRepeatSites } from '../src/backend/engine/detectPatterns.js';
 import * as agent from '../src/backend/agent.js';
 import * as agentAmendment from '../src/backend/agentAmendment.js';
 import * as agentInsights from '../src/backend/agentInsights.js';
@@ -388,5 +390,47 @@ test('runtime smoke tests: all resolvers and Rovo actions', async (t) => {
 
     const scope = await invokeResolver('getProjectScope');
     assert.equal(scope.detectedProjects.length, 0);
+  });
+
+  await t.test('filter-with-no-match returns empty list and emptyFilterMessage, never sample data', async () => {
+    scenario = 'eight_tickets';
+    store.clear();
+
+    const dash = await invokeResolver('getDashboard', { site: 'NonExistent Site', days: 90 });
+    assert.equal(dash.isSampleData, false);
+    assert.equal(dash.kpis.totalCount, 0);
+    assert.equal(dash.emptyFilterMessage, 'No deviations match these filters.');
+
+    const devs = await invokeResolver('getDeviations', { site: 'NonExistent Site', days: 90 });
+    assert.equal(devs.isSampleData, false);
+    assert.equal(devs.deviations.length, 0);
+    assert.equal(devs.emptyFilterMessage, 'No deviations match these filters.');
+  });
+
+  await t.test('filterDeviations and findRepeatSites match user 8-ticket dataset', async () => {
+    const normalized = EIGHT_REAL_TICKETS.map(i => ({
+      key: i.key,
+      site: i.fields.customfield_10101.value,
+      category: i.fields.customfield_10102.value.toLowerCase(),
+      rootCause: i.fields.customfield_10105.value,
+      summary: i.fields.summary,
+      dateDetected: i.fields.customfield_10106,
+      created: i.fields.created,
+    }));
+
+    // Site filter + date range
+    const alphaOnly = filterDeviations(normalized, { site: 'Site Alpha', days: 30 });
+    assert.equal(alphaOnly.length, 2);
+
+    // Repeat sites with sensitivity = 2:
+    // Site Alpha: 2x Training (matches rootCause)
+    // Site Beta: 2x "consent" keyword (matches summary keyword)
+    // Site Gamma: 1 Equipment + 1 Training, no shared keyword (does NOT match)
+    const repeat = findRepeatSites(normalized, 2, 5);
+    assert.equal(repeat.count, 2);
+    assert.equal(repeat.activeSites, 5);
+    assert.ok(repeat.sites.includes('Site Alpha'));
+    assert.ok(repeat.sites.includes('Site Beta'));
+    assert.ok(!repeat.sites.includes('Site Gamma'));
   });
 });

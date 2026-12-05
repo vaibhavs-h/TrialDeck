@@ -45,7 +45,7 @@ resolver.define('getSiteHistory', ({ payload }) => getSiteHistory(payload.site))
 resolver.define('getRelatedDeviations', ({ payload }) =>
   getRelatedDeviations(payload.site, payload.issueKey || payload.key),
 );
-resolver.define('getDashboard', () => getDashboard());
+resolver.define('getDashboard', ({ payload }) => getDashboard(payload));
 resolver.define('getDeviations', ({ payload }) => getDeviations(payload));
 resolver.define('getSites', () => getSites());
 resolver.define('getCapas', () => getCapas());

@@ -62,11 +62,16 @@ export default function KpiRow({ data }) {
       <KpiCard
         title="Sites With Repeat Issues"
         icon="location_on"
-        footerLeft={<span>Out of {repeatSites.activeSites} active sites</span>}
+        footerLeft={<span>Out of {repeatSites.activeSites ?? 0} active sites</span>}
         footerRight={<a href="#/sites" className="text-[#0052CC] font-semibold text-[11px] uppercase">Audit Queue</a>}
       >
-        <span className={`${bigNumber} text-[#172B4D]`}>{repeatSites.sites ? repeatSites.sites.split(',').filter(Boolean).length : 0}</span>
-        <span className="inline-flex items-center text-[11px] font-bold text-[#172B4D] bg-[#FFF0B3] border border-[#FFE380] px-1.5 py-0.5 rounded-[3px] uppercase truncate max-w-[120px]">
+        <span className={`${bigNumber} text-[#172B4D]`}>
+          {repeatSites.count ?? (repeatSites.sites ? repeatSites.sites.split(',').filter(Boolean).length : 0)}
+        </span>
+        <span
+          title={(repeatSites.details || []).map(d => `${d.site} (${d.reason})`).join('; ') || 'No repeat sites'}
+          className="inline-flex items-center text-[11px] font-bold text-[#172B4D] bg-[#FFF0B3] border border-[#FFE380] px-1.5 py-0.5 rounded-[3px] uppercase truncate max-w-[140px]"
+        >
           {repeatSites.sites || 'None'}
         </span>
       </KpiCard>

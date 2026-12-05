@@ -7,6 +7,7 @@ import {
 } from '../lib/jira.js';
 import { deriveCapaStatus, isCapaOverdue } from '../lib/mapper.js';
 import {
+  filterDeviations,
   getFeatureConfig,
   loadDeviationData,
   loadIssueWithCapa,
@@ -26,26 +27,25 @@ export async function getDeviations(payload = {}) {
   const categoryFilter = payload?.category;
   const dataResult = await loadDeviationData(null, {
     as: 'user',
-    days: Number.isInteger(days) && days > 0 ? days : 90,
-    filters: {
-      site: siteFilter && siteFilter !== 'all' ? siteFilter : undefined,
-      category: categoryFilter && categoryFilter !== 'all' ? categoryFilter : undefined,
-    },
+    days: null,
   });
 
-  let deviations = dataResult.deviations || [];
+  const realDeviations = dataResult.deviations || [];
   let isSample = false;
+  let sourceList = realDeviations;
 
-  if (deviations.length === 0 && !dataResult.hasAnyRealDeviations) {
+  if (realDeviations.length === 0) {
     isSample = true;
-    deviations = SAMPLE_DEVIATIONS.filter(d => {
-      if (siteFilter && siteFilter !== 'all' && d.site !== siteFilter) return false;
-      if (categoryFilter && categoryFilter !== 'all' && d.category !== categoryFilter) return false;
-      return true;
-    });
+    sourceList = SAMPLE_DEVIATIONS;
   }
 
-  const allSites = [...new Set(deviations.map(item => item.site).filter(site => site && site !== 'Unassigned'))];
+  const allSites = [...new Set(sourceList.map(item => item.site).filter(site => site && site !== 'Unassigned'))];
+  const deviations = filterDeviations(sourceList, {
+    site: siteFilter,
+    category: categoryFilter,
+    days: Number.isInteger(days) && days > 0 ? days : 90,
+  });
+
   const openDeviations = deviations.filter(item => !item.isDone);
   const today = new Date().toISOString().slice(0, 10);
   const overdueCapas = deviations.filter(item => item.capa && isCapaOverdue(
@@ -58,7 +58,6 @@ export async function getDeviations(payload = {}) {
     total: deviations.length,
     major: openDeviations.filter(item => item.category === 'major').length,
     overdueCapas: overdueCapas.length,
-    pendingTasks: openDeviations.length,
   };
   const weeklyTrend = new Array(12).fill(0);
   const now = Date.now();

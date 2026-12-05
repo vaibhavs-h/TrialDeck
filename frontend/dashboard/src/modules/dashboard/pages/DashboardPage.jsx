@@ -9,10 +9,10 @@ import TrendChart from '../components/TrendChart.jsx';
 import OverdueCapaTable from '../components/OverdueCapaTable.jsx';
 
 export default function DashboardPage() {
-  const { data, loading, error, refetch } = useDashboard();
-  const { settings } = useSettings();
   const [selectedSite, setSelectedSite] = useState(null);
   const [selectedRange, setSelectedRange] = useState('90');
+  const { data, loading, error, refetch } = useDashboard({ site: selectedSite, days: selectedRange });
+  const { settings } = useSettings();
   const [hideSampleData, setHideSampleData] = useState(false);
 
   if (loading) {
@@ -130,18 +130,27 @@ export default function DashboardPage() {
         onRangeChange={setSelectedRange}
         exportData={filteredOverdue}
       />
-      <KpiRow
-        data={{
-          ...data.kpis,
-          simulatedThreshold: settings?.targetThreshold ? `≤ ${settings.targetThreshold}` : data.kpis.simulatedThreshold
-        }}
-      />
-      {data.insight && <InsightBanner insight={data.insight} />}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
-        <DeviationsBySiteChart data={filteredBySite} />
-        <TrendChart data={data.trend} />
-      </div>
-      <OverdueCapaTable data={filteredOverdue} totalOpen={data.kpis.open} />
+      {data.emptyFilterMessage ? (
+        <div className="p-8 my-4 rounded border border-[#DFE1E6] bg-[#FAFBFC] text-center text-[#6B778C]">
+          <p className="font-headline-sm text-headline-sm font-semibold text-[#172B4D]">{data.emptyFilterMessage}</p>
+          <p className="font-body-md text-body-md mt-1">Try widening the date range or selecting All Sites.</p>
+        </div>
+      ) : (
+        <>
+          <KpiRow
+            data={{
+              ...data.kpis,
+              simulatedThreshold: settings?.targetThreshold ? `≤ ${settings.targetThreshold}` : data.kpis.simulatedThreshold
+            }}
+          />
+          {data.insight && <InsightBanner insight={data.insight} />}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+            <DeviationsBySiteChart data={filteredBySite} />
+            <TrendChart data={data.trend} />
+          </div>
+          <OverdueCapaTable data={filteredOverdue} totalOpen={data.kpis.open} />
+        </>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { loadDeviationData } from '../services/deviationData.js';
+import { filterDeviations, loadDeviationData } from '../services/deviationData.js';
 import { isCapaOverdue } from '../lib/mapper.js';
-import { detectPatterns } from '../engine/detectPatterns.js';
+import { detectPatterns, findRepeatSites } from '../engine/detectPatterns.js';
 import { getSampleDashboardData } from '../services/sampleData.js';
+import { getSettings } from './writes.js';
 
 const DAY_MS = 86_400_000;
 
@@ -103,8 +104,11 @@ function toOverdueCapa(capaIssue, deviations, today) {
   };
 }
 
-export async function getDashboard() {
-  const result = await loadDeviationData(null, { as: 'user', days: null });
+export async function getDashboard(payload = {}) {
+  const [result, settings] = await Promise.all([
+    loadDeviationData(null, { as: 'user', days: null }),
+    getSettings(),
+  ]);
   const { config, deviations = [], capaByKey = {}, projectScope } = result || {};
 
   // If zero real deviations exist on the site, provide synthetic Sample Data mode
@@ -122,22 +126,40 @@ export async function getDashboard() {
     };
   }
 
-  const bySite = groupBySite(deviations);
-  const openIssues = deviations.filter(issue => !issue.isDone);
+  const allBySite = groupBySite(deviations);
+  const allSitesList = allBySite.filter(s => s.name !== 'Unassigned').map(s => s.name);
+
+  const siteFilter = payload?.site || null;
+  const categoryFilter = payload?.category || null;
+  const daysFilter = payload?.days !== undefined ? payload.days : 90;
+  const filtered = filterDeviations(deviations, {
+    site: siteFilter,
+    category: categoryFilter,
+    days: daysFilter,
+  });
+
+  const bySite = groupBySite(filtered);
+  const openIssues = filtered.filter(issue => !issue.isDone);
   const today = new Date().toISOString().slice(0, 10);
-  const linkedCapas = Object.values(capaByKey);
+  const filteredKeys = new Set(filtered.map(d => d.capa?.key).filter(Boolean));
+  const linkedCapas = Object.values(capaByKey).filter(c => filteredKeys.has(c.key));
   const overdueCapasList = linkedCapas
-    .map(capa => toOverdueCapa(capa, deviations, today))
+    .map(capa => toOverdueCapa(capa, filtered, today))
     .filter(Boolean)
     .sort((left, right) => left.dueDate.localeCompare(right.dueDate))
     .slice(0, 10);
-  const patternAlerts = detectPatterns(deviations, config.patternRules);
-  const siteClusterAlerts = patternAlerts.filter(item => item.rule === 'SITE_CLUSTER');
-  const weeklyTrend = generateWeeklyTrend(deviations);
+  const patternAlerts = detectPatterns(filtered, config.patternRules);
+  const repeatSites = findRepeatSites(
+    filtered,
+    settings?.repeatIssueThreshold ?? 2,
+    allSitesList.length,
+  );
+  const weeklyTrend = generateWeeklyTrend(filtered);
 
+  const targetThreshold = settings?.targetThreshold ?? 15;
   const kpis = {
     open: openIssues.length,
-    totalCount: deviations.length,
+    totalCount: filtered.length,
     major: openIssues.filter(issue => issue.category === 'major').length,
     overdueCapas: linkedCapas.filter(capa => isCapaOverdue(
       capa.fields?.duedate,
@@ -145,9 +167,9 @@ export async function getDashboard() {
       today,
     )).length,
     sitesAffected: bySite.filter(site => site.name !== 'Unassigned').length,
-    repeatSites: siteClusterAlerts.map(item => item.dimensions.site).join(', '),
-    simulatedThreshold: '≤ 15',
-    simulatedDelta: openIssues.length > 15 ? 'Elevated' : 'Normal',
+    repeatSites,
+    simulatedThreshold: `≤ ${targetThreshold}`,
+    simulatedDelta: openIssues.length > targetThreshold ? 'Elevated' : 'Normal',
     overdueCapasList,
   };
   const flaggedSite = bySite.find(site => site.flagged);
@@ -159,7 +181,7 @@ export async function getDashboard() {
   return {
     kpis,
     bySite,
-    sites: bySite.map(site => site.name),
+    sites: allSitesList,
     byCategory: {
       total: openIssues.length,
       major: openIssues.filter(issue => issue.category === 'major').length,
@@ -171,6 +193,7 @@ export async function getDashboard() {
     alerts: patternAlerts,
     insight,
     isSampleData: false,
+    emptyFilterMessage: filtered.length === 0 ? 'No deviations match these filters.' : null,
     projectScope,
   };
 }

@@ -113,6 +113,21 @@ export async function fetchLinkedCapas(issues, capaIssueType, as = 'user') {
 
 import { getActiveProjectScope } from '../lib/projects.js';
 
+export function filterDeviations(deviations, { site, category, days } = {}, now = Date.now()) {
+  const numDays = days !== null && days !== undefined && days !== '' ? Number(days) : null;
+  const cutoff = Number.isFinite(numDays) && numDays > 0 ? now - numDays * 86_400_000 : null;
+
+  return (deviations || []).filter(d => {
+    if (site && site !== 'all' && d.site !== site) return false;
+    if (category && category !== 'all' && d.category !== category) return false;
+    if (cutoff !== null) {
+      const ts = Date.parse(d.dateDetected || d.created || '');
+      if (!Number.isFinite(ts) || ts < cutoff || ts > now) return false;
+    }
+    return true;
+  });
+}
+
 export async function loadDeviationData(projectKey = null, options = {}) {
   const as = options.as === 'app' ? 'app' : 'user';
   let targetProject = projectKey;
