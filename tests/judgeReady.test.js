@@ -9,7 +9,7 @@ import {
   deviationsInWindow,
   deviationsInProject,
 } from '../src/backend/lib/jql.js';
-import { buildAtAGlanceBlock, rankSimilarDeviations, textToAdf } from '../src/backend/agent.js';
+import { buildAtAGlanceBlock, rankSimilarDeviations, selectTargetSpace, textToAdf } from '../src/backend/agent.js';
 import { textToStorageHtml } from '../src/backend/services/confluence.js';
 import { getSampleDashboardData, SAMPLE_DEVIATIONS } from '../src/backend/services/sampleData.js';
 
@@ -190,4 +190,15 @@ test('rankSimilarDeviations is symmetric: TRIAL-2/3/4 match each other, TRIAL-5 
   assert.deepEqual([...matches.get('TRIAL-3')].sort(), ['TRIAL-2', 'TRIAL-4']);
   assert.deepEqual([...matches.get('TRIAL-4')].sort(), ['TRIAL-2', 'TRIAL-3']);
   assert.equal(matches.get('TRIAL-5').size, 0);
+});
+
+test('selectTargetSpace prefers Clinical/Trial space and avoids EO when another space exists', () => {
+  const spaces = [
+    { id: '1', key: 'EO', name: 'Enterprise Operations' },
+    { id: '2', key: 'ENG', name: 'Engineering' },
+    { id: '3', key: 'CT', name: 'Clinical Trials' },
+  ];
+  assert.equal(selectTargetSpace(spaces, '').key, 'CT');
+  assert.equal(selectTargetSpace(spaces.slice(0, 2), '').key, 'ENG');
+  assert.equal(selectTargetSpace(spaces, '1').key, 'EO');
 });

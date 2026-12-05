@@ -175,6 +175,17 @@ export function buildAtAGlanceBlock(key, standardData = {}, reportStatus = 'Draf
 
 const REPORT_FOOTER = 'AI-generated draft saved after user confirmation. Supports the process; not a validated system of record.';
 
+export function selectTargetSpace(spaces, confluenceSpaceId) {
+    if (!Array.isArray(spaces) || spaces.length === 0) return null;
+    if (confluenceSpaceId) {
+        const matched = spaces.find(s => String(s.id) === String(confluenceSpaceId));
+        if (matched) return matched;
+    }
+    return spaces.find(s => /clinical|trial/i.test(`${s.name || ''} ${s.key || ''}`))
+        || spaces.find(s => String(s.key || '').toUpperCase() !== 'EO')
+        || spaces[0];
+}
+
 // ---- action 2: save the approved draft as a comment and update report status ----
 export async function saveReportDraft(payload, context) {
     const key = pickIssueKey(payload, context);
@@ -202,9 +213,7 @@ export async function saveReportDraft(payload, context) {
     try {
         const [spaces, settings] = await Promise.all([listSpaces(50), getSettings()]);
         if (spaces.length > 0) {
-            targetSpace = (settings?.confluenceSpaceId && spaces.find(s => String(s.id) === String(settings.confluenceSpaceId)))
-                || spaces.find(s => /clinical|trial/i.test(`${s.name || ''} ${s.key || ''}`))
-                || spaces[0];
+            targetSpace = selectTargetSpace(spaces, settings?.confluenceSpaceId);
             const title = `Protocol Deviation Report - ${key} (${new Date().toISOString().slice(0, 10)})`;
             confluencePage = await createReportPage({ spaceId: targetSpace.id, title, text: bodyWithHeaderFooter });
             if (confluencePage?.url) {
