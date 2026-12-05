@@ -118,7 +118,10 @@ const App = () => {
 
   const related = deviation.related || [];
   const comments = deviation.comments || [];
-  const aiReportComment = comments.find(c => (c.text || '').includes('AI DRAFT (human-approved)'));
+  const aiReportComment = comments.find(c =>
+    (c.text || '').includes('AI DRAFT (saved after user confirmation)')
+    || (c.text || '').includes('AI DRAFT (human-approved)')
+  );
   const currentReportStatus = deviation.reportStatus || (aiReportComment ? 'Draft' : 'Not started');
 
   return (
@@ -167,7 +170,7 @@ const App = () => {
                 <Button
                   appearance="primary"
                   isLoading={processing}
-                  onClick={() => updateStatus('Approved', 'GCP audit trail logged.')}
+                  onClick={() => updateStatus('Approved', 'Approval recorded in the audit trail (who and when).')}
                 >
                   Approve Report
                 </Button>
@@ -187,7 +190,7 @@ const App = () => {
 
           {currentReportStatus === 'Approved' && (
             <SectionMessage appearance="success">
-              <Text size="small">Report is investigator-approved and ready for audit inspection.</Text>
+              <Text size="small">Report is investigator-approved; approval recorded in the audit trail (who and when).</Text>
             </SectionMessage>
           )}
         </Stack>
@@ -215,6 +218,10 @@ const App = () => {
       <Row label="CAPA status">
         {deviation.capa ? <Code>{deviation.capa.id}</Code> : <Text>{deviation.dueDate ? 'Scheduled' : 'None linked'}</Text>}
       </Row>
+
+      <Text size="small" color="color.text.subtle">
+        Supports the process; not a validated system of record.
+      </Text>
 
       {statusMessage && (
         <SectionMessage appearance={statusMessage.appearance}>{statusMessage.text}</SectionMessage>

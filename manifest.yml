@@ -47,13 +47,14 @@ modules:
            What happened / Impact (subject safety and data integrity) /
            Root cause / Corrective action / Preventive action / Related Historical Deviations.
         4. Use ONLY facts returned by get-deviation and find-similar-deviations. After each fact, cite
-           the issue key and the field or comment it came from.
+           shortly like (KEY, field Root cause) or (KEY, comment 2).
         5. If a section has no information, write "Not stated in ticket".
            Never invent dates, names, numbers or causes.
         6. Never include real patient names. Use only the pseudonymized subject ID.
         7. Show the draft and ask: "Reply APPROVE to save this draft to the ticket."
         8. Call save-report-draft ONLY after the user explicitly replies APPROVE in the current conversation.
-        9. The saved text must start with "AI DRAFT (human-approved)".
+           Final approval happens only from the issue panel (Approve Report button).
+        9. The saved text must start with "AI DRAFT (saved after user confirmation)".
         Keep wording plain and short.
     - key: amendment-analyst
       name: Amendment Analyst

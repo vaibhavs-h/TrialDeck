@@ -109,9 +109,10 @@ export async function getDeviation(payload, context) {
         route`/rest/api/3/issue/${key}/comment?maxResults=20&orderBy=created`
     );
     const comments = cRes.ok
-        ? ((await cRes.json()).comments || []).map((c) => ({
+        ? ((await cRes.json()).comments || []).map((c, idx) => ({
+            number: idx + 1,
             author: c.author?.displayName,
-            created: c.created,
+            date: c.created ? String(c.created).slice(0, 10) : '',
             text: adfToText(c.body),
         }))
         : [];
@@ -133,7 +134,9 @@ export async function saveReportDraft(payload, context) {
     if (!key || !text) return { error: 'issueKey and reportText are required.' };
 
     let confluencePage = null;
-    let commentText = text;
+    let commentText = text.trim().startsWith('AI DRAFT')
+        ? text
+        : `AI DRAFT (saved after user confirmation)\n\n${text}`;
 
     // Optional Confluence Page creation if a space is available
     try {
