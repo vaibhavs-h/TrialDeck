@@ -60,6 +60,7 @@ export async function getDeviations(payload = {}) {
     overdueCapas: overdueCapas.length,
     pendingTasks: openDeviations.length,
   };
+  const weeklyTrend = new Array(12).fill(0);
   const now = Date.now();
   for (const deviation of deviations) {
     const detectedAt = Date.parse(deviation.dateDetected || deviation.created || '');
