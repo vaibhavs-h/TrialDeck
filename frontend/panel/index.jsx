@@ -122,6 +122,12 @@ const App = () => {
     (c.text || '').includes('AI DRAFT (saved after user confirmation)')
     || (c.text || '').includes('AI DRAFT (human-approved)')
   );
+  const confluenceUrlMatch = aiReportComment
+    ? /https?:\/\/[^\s)>\]]+\/wiki\/[^\s)>\]]+/.exec(aiReportComment.text || '')
+    : null;
+  const approvalComment = [...comments].reverse().find(c =>
+    /approved|approval recorded/i.test(c.text || '')
+  );
   const currentReportStatus = deviation.reportStatus || (aiReportComment ? 'Draft' : 'Not started');
 
   return (
@@ -155,9 +161,16 @@ const App = () => {
           </Inline>
 
           {aiReportComment ? (
-            <Text size="small" color="color.text.subtle">
-              Draft saved by Rovo Agent on {aiReportComment.time || 'recent date'}. Review below.
-            </Text>
+            <Stack space="space.050">
+              <Text size="small" color="color.text.subtle">
+                Draft saved by {aiReportComment.author || 'Rovo Agent'} on {aiReportComment.time || 'recent date'} (Jira comment #{aiReportComment.id || '1'}).
+              </Text>
+              {confluenceUrlMatch && (
+                <Text size="small">
+                  Confluence page: <Code>{confluenceUrlMatch[0]}</Code>
+                </Text>
+              )}
+            </Stack>
           ) : (
             <Text size="small" color="color.text.subtle">
               No report drafted yet. Use Rovo agent &quot;Deviation Reporter&quot; to draft one.
@@ -190,7 +203,10 @@ const App = () => {
 
           {currentReportStatus === 'Approved' && (
             <SectionMessage appearance="success">
-              <Text size="small">Report is investigator-approved; approval recorded in the audit trail (who and when).</Text>
+              <Text size="small">
+                Report is investigator-approved; approval recorded in the audit trail
+                {approvalComment ? ` (${approvalComment.author || 'Investigator'}, ${approvalComment.time || 'recorded'})` : ' (who and when)'}.
+              </Text>
             </SectionMessage>
           )}
         </Stack>
