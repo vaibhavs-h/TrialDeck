@@ -108,7 +108,21 @@ async function runAnalysis(request) {
 
 /** Resolver: analyzeAmendment({ pageId, fromVersion, toVersion, effectiveDate }) - read-only. */
 export async function analyzeAmendment(payload) {
-  const { analysis } = await runAnalysis(validateRequest(payload));
+  const req = validateRequest(payload);
+  const { analysis } = await runAnalysis(req);
+  const tag = amendmentTag(req.pageId, req.fromVersion, req.toVersion);
+  const existing = await existingTaskMap(analysis.projectKey, tag);
+  let remainingCount = 0;
+  for (const s of analysis.plan.sites) {
+    for (const t of s.tasks) {
+      const summary = `[${s.site}] ${t.title}`.slice(0, SUMMARY_MAX).trim().toLowerCase();
+      const existingKey = existing.get(summary) || null;
+      t.alreadyCreated = Boolean(existingKey);
+      t.existingKey = existingKey;
+      if (!t.alreadyCreated) remainingCount++;
+    }
+  }
+  analysis.plan.remainingCount = remainingCount;
   return analysis;
 }
 
@@ -144,17 +158,29 @@ async function postIssue(fields, optionalKeys) {
   throw new Error('Jira rejected the task after retries.');
 }
 
-async function existingSummaries(projectKey, tag) {
+/** Summaries of Jira issues already created for this amendment, so re-running never duplicates. */
+async function existingTaskMap(projectKey, tag) {
+  if (!projectKey) return new Map();
   try {
     const issues = await searchAll(
       `project = "${escapeJql(projectKey)}" AND labels = "${escapeJql(tag)}"`,
       ['summary'],
     );
-    return new Set(issues.map((i) => String(i.fields?.summary ?? '').trim().toLowerCase()));
+    const map = new Map();
+    for (const i of issues) {
+      const s = String(i.fields?.summary ?? '').trim().toLowerCase();
+      if (s && !map.has(s)) map.set(s, i.key);
+    }
+    return map;
   } catch (e) {
     console.warn('Duplicate check skipped:', e.message);
-    return new Set();
+    return new Map();
   }
+}
+
+async function existingSummaries(projectKey, tag) {
+  const map = await existingTaskMap(projectKey, tag);
+  return new Set(map.keys());
 }
 
 async function currentUserName() {

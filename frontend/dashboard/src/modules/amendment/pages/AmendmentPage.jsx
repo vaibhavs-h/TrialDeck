@@ -49,7 +49,7 @@ export default function AmendmentPage() {
   const create = useMutation('createAmendmentTasks');
 
   const allKeys = useMemo(
-    () => (analysis ? analysis.plan.sites.flatMap((s) => s.tasks.map((t) => t.key)) : []),
+    () => (analysis ? analysis.plan.sites.flatMap((s) => s.tasks.filter((t) => !t.alreadyCreated).map((t) => t.key)) : []),
     [analysis],
   );
 
@@ -68,7 +68,7 @@ export default function AmendmentPage() {
     try {
       const a = await analyze.mutate({ ...source });
       setAnalysis(a);
-      setSelected(new Set(a.plan.sites.flatMap((s) => s.tasks.map((t) => t.key))));
+      setSelected(new Set(a.plan.sites.flatMap((s) => s.tasks.filter((t) => !t.alreadyCreated).map((t) => t.key))));
     } catch {
       // error is shown from analyze.error
     }
