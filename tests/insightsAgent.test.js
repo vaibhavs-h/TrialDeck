@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detectPatterns } from '../src/backend/engine/detectPatterns.js';
+import { detectPatterns, detectPatternsWithAudit } from '../src/backend/engine/detectPatterns.js';
 import { SAMPLE_DEVIATIONS } from '../src/backend/services/sampleData.js';
 
 test('detectPatterns runs across deviations to surface repeat site clusters and anomalies', () => {
@@ -31,4 +31,44 @@ test('detectPatterns returns empty array when given zero deviations', () => {
 
   const alerts = detectPatterns([], rules);
   assert.deepEqual(alerts, []);
+});
+
+test('detectPatternsWithAudit detects site cluster, cross-site root cause, and cross-site summary phrase with issueKeys', () => {
+  const now = Date.now();
+  const recent = new Date(now - 5 * 86_400_000).toISOString();
+  const fixture = [
+    { key: 'TRIAL-2', site: 'Site 4', category: 'minor', rootCause: 'Training', summary: 'Visit window missed by 3 days', dateDetected: recent, created: recent },
+    { key: 'TRIAL-3', site: 'Site 2', category: 'minor', rootCause: 'Training', summary: 'Visit window missed by 2 days', dateDetected: recent, created: recent },
+    { key: 'TRIAL-4', site: 'Site 4', category: 'minor', rootCause: 'Training', summary: 'Visit window missed by 4 days', dateDetected: recent, created: recent },
+    { key: 'TRIAL-5', site: 'Site 1', category: 'major', rootCause: 'Process', summary: 'Consent form signed on outdated version', dateDetected: recent, created: recent },
+    { key: 'TRIAL-6', site: 'Site 1', category: 'major', rootCause: 'Documentation', summary: 'Source document missing signature', dateDetected: recent, created: recent },
+  ];
+  const rules = {
+    siteCluster: { threshold: 2, windowDays: 30 },
+    crossSiteRootCause: { threshold: 2, highAlertSites: 3, windowDays: 30 },
+    siteOutlier: { meanMultiplier: 2, minimumSites: 3, minimumCount: 3, windowDays: 30 },
+    majorSpike: { threshold: 2, windowDays: 14 },
+    repeatAfterCapa: { windowDays: 90 },
+  };
+
+  const { alerts, rulesChecked } = detectPatternsWithAudit(fixture, rules, now);
+  assert.ok(alerts.length >= 3);
+  assert.equal(rulesChecked.length, 6);
+
+  for (const a of alerts) {
+    assert.ok(Array.isArray(a.issueKeys) && a.issueKeys.length > 0, `Signal ${a.id} lacks issueKeys`);
+    assert.ok(typeof a.why === 'string' && a.why.length > 0, `Signal ${a.id} lacks why`);
+  }
+
+  const site4Cluster = alerts.find(a => a.rule === 'SITE_CLUSTER' && a.dimensions?.site === 'Site 4');
+  assert.ok(site4Cluster);
+  assert.deepEqual(site4Cluster.issueKeys.sort(), ['TRIAL-2', 'TRIAL-4']);
+
+  const trainingCross = alerts.find(a => a.rule === 'CROSS_SITE_ROOT_CAUSE' && a.dimensions?.rootCause === 'Training');
+  assert.ok(trainingCross);
+  assert.deepEqual(trainingCross.sites, ['Site 2', 'Site 4']);
+
+  const phraseCross = alerts.find(a => a.rule === 'CROSS_SITE_SUMMARY_PHRASE' && a.dimensions?.phrase === 'visit window missed');
+  assert.ok(phraseCross);
+  assert.deepEqual(phraseCross.issueKeys.sort(), ['TRIAL-2', 'TRIAL-3', 'TRIAL-4']);
 });
