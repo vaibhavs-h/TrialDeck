@@ -1,5 +1,6 @@
 import { loadDeviationData, loadIssueWithCapa } from './services/deviationData.js';
-import { detectPatterns } from './engine/detectPatterns.js';
+import { detectPatternsWithAudit } from './engine/detectPatterns.js';
+import { getSettings } from './resolvers/writes.js';
 import { getFeatureConfig } from './services/deviationData.js';
 import { searchAll } from './lib/jira.js';
 import { SAMPLE_DEVIATIONS } from './services/sampleData.js';
@@ -79,6 +80,28 @@ export async function listDeviations(payload) {
  * Returns pattern clusters (e.g. repeat visit windows, site cluster spikes) with ticket keys.
  * Truncated to at most 20 alerts.
  */
+export function buildSignalsSummary(signals, rulesChecked, isSample = false) {
+  const lines = [];
+  if (isSample) lines.push('This is sample data (Synthetic sample data, not real tickets).');
+
+  if (!signals.length) {
+    lines.push('No cross-site pattern signals were detected.');
+  } else {
+    lines.push(`Detected ${signals.length} pattern signal(s):`);
+    for (const s of signals) {
+      lines.push(
+        `- [${s.severity}] ${s.patternType} (${s.ticketKeys.join(', ')}) across ${s.sites.join(', ')}: ${s.why} — Suggested follow-up for the study team to confirm.`
+      );
+    }
+  }
+
+  const unchecked = (rulesChecked || []).filter(r => !r.ran).map(r => r.ruleName || r.rule);
+  const notDetected = (rulesChecked || []).filter(r => r.ran && r.matchCount === 0).map(r => r.ruleName || r.rule);
+  if (notDetected.length) lines.push(`Rules checked with 0 matches (not detected): ${notDetected.join(', ')}.`);
+  if (unchecked.length) lines.push(`Rules not checked: ${unchecked.join(', ')}.`);
+  return lines.join('\n');
+}
+
 export async function findCrossSiteSignals(payload) {
   try {
     const dataResult = await loadDeviationData(null, { as: 'user', days: 90 });
@@ -90,26 +113,55 @@ export async function findCrossSiteSignals(payload) {
       deviations = SAMPLE_DEVIATIONS;
     }
 
-    const config = await getFeatureConfig('user');
-    const alerts = detectPatterns(deviations, config.patternRules);
+    const observedCategories = [...new Set(deviations.map(d => d.category).filter(Boolean))];
+    const [config, settings] = await Promise.all([
+      getFeatureConfig('user'),
+      getSettings(),
+    ]);
+    const repeatThreshold = Math.max(2, Number(settings?.repeatIssueThreshold ?? config.patternRules?.siteCluster?.threshold ?? 2));
+    const effectiveRules = {
+      ...config.patternRules,
+      siteCluster: {
+        ...config.patternRules.siteCluster,
+        threshold: repeatThreshold,
+      },
+    };
+    const { alerts, rulesChecked } = detectPatternsWithAudit(deviations, effectiveRules);
 
     const limit = 20;
-    const truncated = alerts.length > limit;
-    const signals = alerts.slice(0, limit).map(a => ({
+    const validAlerts = alerts.filter(a => Array.isArray(a.ticketKeys || a.issueKeys) && (a.ticketKeys || a.issueKeys).length > 0);
+    const truncated = validAlerts.length > limit;
+    const signals = validAlerts.slice(0, limit).map(a => ({
       id: a.id,
+      type: a.rule,
+      patternType: a.patternType || a.rule,
       rule: a.rule,
+      ruleName: a.ruleName || a.rule,
       severity: a.severity,
+      severityRule: a.severityRule || '',
       title: a.title,
       description: a.description,
-      site: a.dimensions?.site || null,
+      sites: a.sites || (a.dimensions?.site ? [a.dimensions.site] : []),
+      site: a.dimensions?.site || a.sites?.[0] || null,
+      rootCause: a.dimensions?.rootCause || null,
+      keyPhrase: a.dimensions?.phrase || null,
+      ticketKeys: a.ticketKeys || a.issueKeys || [],
+      issueKeys: a.ticketKeys || a.issueKeys || [],
       count: a.count,
-      recommendation: a.recommendation || null,
+      dateRange: a.dateRange || null,
+      windowDays: a.windowDays,
+      threshold: a.threshold,
+      why: a.why,
+      recommendation: 'Suggested follow-up for the study team to confirm',
     }));
 
     return {
       signals,
+      rulesChecked,
+      observedCategories,
+      formattedSummary: buildSignalsSummary(signals, rulesChecked, isSample),
       count: signals.length,
-      total: alerts.length,
+      total: validAlerts.length,
       truncated,
       isSampleData: isSample,
       dataNote: isSample ? 'Synthetic sample data, not real tickets' : null,
