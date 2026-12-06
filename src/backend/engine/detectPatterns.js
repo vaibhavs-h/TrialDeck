@@ -22,7 +22,7 @@ function groupBy(items, selector) {
   return groups;
 }
 
-function alert(rule, severity, title, description, dimensions, count) {
+function alert(rule, severity, title, description, dimensions, count, extra = {}) {
   return {
     id: `${rule}:${Object.values(dimensions).join(':')}`,
     rule,
@@ -31,6 +31,11 @@ function alert(rule, severity, title, description, dimensions, count) {
     description,
     dimensions,
     count,
+    issueKeys: extra.issueKeys || [],
+    sites: extra.sites || (dimensions.site ? [dimensions.site] : []),
+    windowDays: extra.windowDays ?? null,
+    threshold: extra.threshold ?? null,
+    why: extra.why || description,
     computedAt: new Date().toISOString(),
   };
 }
@@ -42,14 +47,26 @@ function siteClusterAlerts(issues, rules, now) {
   );
   return [...perSite.entries()]
     .filter(([, group]) => group.length >= rules.siteCluster.threshold)
-    .map(([site, group]) => alert(
-      'SITE_CLUSTER',
-      'Medium',
-      'Deviation cluster at one site',
-      `${group.length} deviations were recorded at ${site} within ${rules.siteCluster.windowDays} days.`,
-      { site },
-      group.length,
-    ));
+    .map(([site, group]) => {
+      const keys = group.map(i => i.key).filter(Boolean);
+      const majorCount = group.filter(i => i.category === 'major').length;
+      const severity = majorCount >= 2 || group.length >= rules.siteCluster.threshold + 2 ? 'High' : 'Medium';
+      return alert(
+        'SITE_CLUSTER',
+        severity,
+        'Deviation cluster at one site',
+        `${group.length} deviations were recorded at ${site} within ${rules.siteCluster.windowDays} days.`,
+        { site },
+        group.length,
+        {
+          issueKeys: keys,
+          sites: [site],
+          windowDays: rules.siteCluster.windowDays,
+          threshold: rules.siteCluster.threshold,
+          why: `${group.length} tickets (${keys.join(', ')}) at ${site} within ${rules.siteCluster.windowDays}d >= threshold ${rules.siteCluster.threshold}. Severity ${severity} (${majorCount} major).`,
+        },
+      );
+    });
 }
 
 function crossSiteRootCauseAlerts(issues, rules, now) {
@@ -63,15 +80,73 @@ function crossSiteRootCauseAlerts(issues, rules, now) {
   const byCause = groupBy(recent, issue => issue.rootCause);
   const results = [];
   for (const [rootCause, group] of byCause) {
-    const sites = [...new Set(group.map(issue => issue.site))];
+    const sites = [...new Set(group.map(issue => issue.site))].sort();
     if (sites.length < rules.crossSiteRootCause.threshold) continue;
+    const keys = group.map(i => i.key).filter(Boolean);
+    const severity = sites.length >= rules.crossSiteRootCause.highAlertSites ? 'High' : 'Medium';
     results.push(alert(
       'CROSS_SITE_ROOT_CAUSE',
-      sites.length >= rules.crossSiteRootCause.highAlertSites ? 'High' : 'Medium',
+      severity,
       'Root cause detected across sites',
       `${rootCause} has been reported at ${sites.length} sites within ${rules.crossSiteRootCause.windowDays} days.`,
-      { rootCause, sites: sites.sort() },
+      { rootCause, sites },
       group.length,
+      {
+        issueKeys: keys,
+        sites,
+        windowDays: rules.crossSiteRootCause.windowDays,
+        threshold: rules.crossSiteRootCause.threshold,
+        why: `${group.length} tickets (${keys.join(', ')}) share root cause "${rootCause}" across ${sites.length} sites (${sites.join(', ')}) within ${rules.crossSiteRootCause.windowDays}d >= ${rules.crossSiteRootCause.threshold} sites. Severity ${severity} (High at >= ${rules.crossSiteRootCause.highAlertSites} sites).`,
+      },
+    ));
+  }
+  return results;
+}
+
+const PHRASE_STOP_WORDS = new Set([
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'were', 'have', 'been',
+  'into', 'over', 'under', 'after', 'before', 'during', 'without', 'within',
+  'about', 'by', 'on', 'in', 'to', 'of', 'at', 'or', 'an', 'as', 'is',
+  'version', 'days', 'day', 'site', 'sites', 'protocol', 'deviation',
+]);
+
+function summaryPhrase(summary) {
+  const words = String(summary || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 2 && !PHRASE_STOP_WORDS.has(w) && !/^\d+$/.test(w));
+  return words.slice(0, 3).join(' ');
+}
+
+function crossSiteSummaryPhraseAlerts(issues, rules, now) {
+  const windowDays = rules.crossSiteRootCause?.windowDays ?? 30;
+  const threshold = rules.crossSiteRootCause?.threshold ?? 2;
+  const recent = issues.filter(issue =>
+    withinDays(issue, windowDays, now) && issue.site && issue.site !== 'Unassigned' && issue.summary
+  );
+  const byPhrase = groupBy(recent, issue => summaryPhrase(issue.summary));
+  const results = [];
+  for (const [phrase, group] of byPhrase) {
+    if (!phrase || phrase.split(' ').length < 2) continue;
+    const sites = [...new Set(group.map(i => i.site))].sort();
+    if (sites.length < threshold) continue;
+    const keys = group.map(i => i.key).filter(Boolean);
+    const severity = sites.length >= (rules.crossSiteRootCause?.highAlertSites ?? 3) ? 'High' : 'Medium';
+    results.push(alert(
+      'CROSS_SITE_SUMMARY_PHRASE',
+      severity,
+      'Shared deviation type across sites',
+      `"${phrase}" appeared in ${group.length} tickets across ${sites.length} sites within ${windowDays} days.`,
+      { phrase, sites },
+      group.length,
+      {
+        issueKeys: keys,
+        sites,
+        windowDays,
+        threshold,
+        why: `${group.length} tickets (${keys.join(', ')}) share key phrase "${phrase}" across ${sites.length} sites (${sites.join(', ')}) within ${windowDays}d >= ${threshold} sites. Severity ${severity}.`,
+      },
     ));
   }
   return results;
@@ -89,14 +164,24 @@ function siteOutlierAlerts(issues, rules, now) {
       group.length >= rules.siteOutlier.minimumCount
       && group.length >= mean * rules.siteOutlier.meanMultiplier
     )
-    .map(([site, group]) => alert(
-      'SITE_OUTLIER',
-      'Medium',
-      'Site deviation rate is above the observed mean',
-      `${site} has ${group.length} deviations, at least ${rules.siteOutlier.meanMultiplier}x the mean across ${counts.size} sites in ${rules.siteOutlier.windowDays} days.`,
-      { site },
-      group.length,
-    ));
+    .map(([site, group]) => {
+      const keys = group.map(i => i.key).filter(Boolean);
+      return alert(
+        'SITE_OUTLIER',
+        'Medium',
+        'Site deviation rate is above the observed mean',
+        `${site} has ${group.length} deviations, at least ${rules.siteOutlier.meanMultiplier}x the mean across ${counts.size} sites in ${rules.siteOutlier.windowDays} days.`,
+        { site },
+        group.length,
+        {
+          issueKeys: keys,
+          sites: [site],
+          windowDays: rules.siteOutlier.windowDays,
+          threshold: rules.siteOutlier.minimumCount,
+          why: `${group.length} tickets (${keys.join(', ')}) at ${site} >= ${rules.siteOutlier.meanMultiplier}x mean (${mean.toFixed(1)}) and >= ${rules.siteOutlier.minimumCount} within ${rules.siteOutlier.windowDays}d.`,
+        },
+      );
+    });
 }
 
 function majorSpikeAlerts(issues, rules, now) {
@@ -111,14 +196,24 @@ function majorSpikeAlerts(issues, rules, now) {
   );
   return [...bySite.entries()]
     .filter(([, group]) => group.length >= rules.majorSpike.threshold)
-    .map(([site, group]) => alert(
-      'MAJOR_SPIKE',
-      'High',
-      'Major deviation spike',
-      `${group.length} major deviations were recorded at ${site} within ${rules.majorSpike.windowDays} days.`,
-      { site },
-      group.length,
-    ));
+    .map(([site, group]) => {
+      const keys = group.map(i => i.key).filter(Boolean);
+      return alert(
+        'MAJOR_SPIKE',
+        'High',
+        'Major deviation spike',
+        `${group.length} major deviations were recorded at ${site} within ${rules.majorSpike.windowDays} days.`,
+        { site },
+        group.length,
+        {
+          issueKeys: keys,
+          sites: [site],
+          windowDays: rules.majorSpike.windowDays,
+          threshold: rules.majorSpike.threshold,
+          why: `${group.length} major tickets (${keys.join(', ')}) at ${site} within ${rules.majorSpike.windowDays}d >= threshold ${rules.majorSpike.threshold}. Severity High (major spike).`,
+        },
+      );
+    });
 }
 
 function repeatAfterCapaAlerts(issues, rules, now) {
@@ -144,20 +239,44 @@ function repeatAfterCapaAlerts(issues, rules, now) {
       `A ${original.rootCause} deviation was recorded at ${original.site} after its linked CAPA was resolved.`,
       { site: original.site, rootCause: original.rootCause, capaKey: original.capa.key },
       1,
+      {
+        issueKeys: [original.key].filter(Boolean),
+        sites: [original.site],
+        windowDays: rules.repeatAfterCapa.windowDays,
+        threshold: 1,
+        why: `${original.key} at ${original.site} (${original.rootCause}) repeated after CAPA ${original.capa.key} resolution within ${rules.repeatAfterCapa.windowDays}d. Severity High.`,
+      },
     ));
   }
   return results;
 }
 
-export function detectPatterns(issues, patternRules, now = Date.now()) {
-  if (!Array.isArray(issues) || !patternRules) return [];
-  return [
-    ...siteClusterAlerts(issues, patternRules, now),
-    ...crossSiteRootCauseAlerts(issues, patternRules, now),
-    ...siteOutlierAlerts(issues, patternRules, now),
-    ...majorSpikeAlerts(issues, patternRules, now),
-    ...repeatAfterCapaAlerts(issues, patternRules, now),
+export function detectPatternsWithAudit(issues, patternRules, now = Date.now()) {
+  if (!Array.isArray(issues) || !patternRules) return { alerts: [], rulesChecked: [] };
+  const sc = siteClusterAlerts(issues, patternRules, now);
+  const rc = crossSiteRootCauseAlerts(issues, patternRules, now);
+  const sp = crossSiteSummaryPhraseAlerts(issues, patternRules, now);
+  const so = siteOutlierAlerts(issues, patternRules, now);
+  const ms = majorSpikeAlerts(issues, patternRules, now);
+  const rac = repeatAfterCapaAlerts(issues, patternRules, now);
+
+  const rulesChecked = [
+    { rule: 'SITE_CLUSTER', count: sc.length, windowDays: patternRules.siteCluster.windowDays, threshold: patternRules.siteCluster.threshold, status: sc.length ? 'found' : 'none_found' },
+    { rule: 'CROSS_SITE_ROOT_CAUSE', count: rc.length, windowDays: patternRules.crossSiteRootCause.windowDays, threshold: patternRules.crossSiteRootCause.threshold, status: rc.length ? 'found' : 'none_found' },
+    { rule: 'CROSS_SITE_SUMMARY_PHRASE', count: sp.length, windowDays: patternRules.crossSiteRootCause.windowDays, threshold: patternRules.crossSiteRootCause.threshold, status: sp.length ? 'found' : 'none_found' },
+    { rule: 'SITE_OUTLIER', count: so.length, windowDays: patternRules.siteOutlier.windowDays, threshold: patternRules.siteOutlier.minimumCount, status: so.length ? 'found' : 'none_found' },
+    { rule: 'MAJOR_SPIKE', count: ms.length, windowDays: patternRules.majorSpike.windowDays, threshold: patternRules.majorSpike.threshold, status: ms.length ? 'found' : 'none_found' },
+    { rule: 'REPEAT_AFTER_CAPA', count: rac.length, windowDays: patternRules.repeatAfterCapa.windowDays, threshold: 1, status: rac.length ? 'found' : 'none_found' },
   ];
+
+  return {
+    alerts: [...sc, ...rc, ...sp, ...so, ...ms, ...rac],
+    rulesChecked,
+  };
+}
+
+export function detectPatterns(issues, patternRules, now = Date.now()) {
+  return detectPatternsWithAudit(issues, patternRules, now).alerts;
 }
 
 const STOP_WORDS = new Set([
