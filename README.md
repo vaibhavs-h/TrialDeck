@@ -132,8 +132,6 @@ frontend/
                              each with pages/ and components/
     src/hooks/               Data hooks that call the backend
 tests/                  node:test suites
-backup/                 Jira CSV export of the CLIN project
-design/, confirm/, empty/    Stitch mockups and screen drafts (reference only, not built)
 PRIVACY.md, TERMS.md    Linked from the distribution settings
 WRITE_AUDIT.md          Every write action, its resolver and its confirmation
 ```
