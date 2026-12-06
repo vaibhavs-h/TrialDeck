@@ -187,6 +187,7 @@ export async function previewSiteTasks(payload) {
       count: tasks.length,
       total: allTasks.length,
       truncated,
+      note: 'These are suggestions for the study team to confirm.',
     };
   } catch (error) {
     return { error: `Task preview failed: ${error.message}` };

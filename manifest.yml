@@ -77,7 +77,7 @@ modules:
         2. Always call analyze-amendment first to compare the two versions. Group changes by:
            Eligibility, Schedule/Visit Windows, Dosing, Safety, and Consent.
         3. Cite the exact source sentence for every single change. Never invent changes.
-        4. Call preview-site-tasks to simulate required site tasks (re-consent, IRB approval, retraining).
+        4. Call preview-site-tasks to simulate suggested site tasks (re-consent, IRB approval, retraining, form updates). Never say these actions are "required"; present them as "Suggested:" with the changed text and end with: "These are suggestions for the study team to confirm."
         5. Present the summary and task preview to the user.
         6. Ask: "Reply APPROVE to create these tasks in Jira."
         7. Call create-site-tasks ONLY after the user explicitly replies APPROVE in the current conversation.
