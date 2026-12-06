@@ -1,5 +1,6 @@
 import { loadDeviationData, loadIssueWithCapa } from './services/deviationData.js';
-import { detectPatterns } from './engine/detectPatterns.js';
+import { detectPatternsWithAudit } from './engine/detectPatterns.js';
+import { getSettings } from './resolvers/writes.js';
 import { getFeatureConfig } from './services/deviationData.js';
 import { searchAll } from './lib/jira.js';
 import { SAMPLE_DEVIATIONS } from './services/sampleData.js';
@@ -90,24 +91,44 @@ export async function findCrossSiteSignals(payload) {
       deviations = SAMPLE_DEVIATIONS;
     }
 
-    const config = await getFeatureConfig('user');
-    const alerts = detectPatterns(deviations, config.patternRules);
+    const [config, settings] = await Promise.all([
+      getFeatureConfig('user'),
+      getSettings(),
+    ]);
+    const repeatThreshold = Math.max(2, Number(settings?.repeatIssueThreshold ?? config.patternRules?.siteCluster?.threshold ?? 2));
+    const effectiveRules = {
+      ...config.patternRules,
+      siteCluster: {
+        ...config.patternRules.siteCluster,
+        threshold: repeatThreshold,
+      },
+    };
+    const { alerts, rulesChecked } = detectPatternsWithAudit(deviations, effectiveRules);
 
     const limit = 20;
     const truncated = alerts.length > limit;
     const signals = alerts.slice(0, limit).map(a => ({
       id: a.id,
+      type: a.rule,
       rule: a.rule,
       severity: a.severity,
       title: a.title,
       description: a.description,
-      site: a.dimensions?.site || null,
+      sites: a.sites || (a.dimensions?.site ? [a.dimensions.site] : []),
+      site: a.dimensions?.site || a.sites?.[0] || null,
+      rootCause: a.dimensions?.rootCause || null,
+      keyPhrase: a.dimensions?.phrase || null,
+      issueKeys: a.issueKeys || [],
       count: a.count,
-      recommendation: a.recommendation || null,
+      windowDays: a.windowDays,
+      threshold: a.threshold,
+      why: a.why,
+      recommendation: 'Suggested follow-up for the study team to confirm',
     }));
 
     return {
       signals,
+      rulesChecked,
       count: signals.length,
       total: alerts.length,
       truncated,

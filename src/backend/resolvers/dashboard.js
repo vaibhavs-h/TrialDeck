@@ -148,10 +148,18 @@ export async function getDashboard(payload = {}) {
     .filter(Boolean)
     .sort((left, right) => left.dueDate.localeCompare(right.dueDate))
     .slice(0, 10);
-  const patternAlerts = detectPatterns(filtered, config.patternRules);
+  const repeatThreshold = Math.max(2, Number(settings?.repeatIssueThreshold ?? config.patternRules?.siteCluster?.threshold ?? 2));
+  const effectiveRules = {
+    ...config.patternRules,
+    siteCluster: {
+      ...config.patternRules.siteCluster,
+      threshold: repeatThreshold,
+    },
+  };
+  const patternAlerts = detectPatterns(filtered, effectiveRules);
   const repeatSites = findRepeatSites(
     filtered,
-    settings?.repeatIssueThreshold ?? 2,
+    repeatThreshold,
     allSitesList.length,
   );
   const weeklyTrend = generateWeeklyTrend(filtered);
