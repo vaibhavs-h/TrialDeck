@@ -1,10 +1,14 @@
-import api, { route, storage } from '@forge/api';
-import { ISSUE_TYPE } from '../config/constants';
+import api, { route } from '@forge/api';
+import { kvs } from '@forge/kvs';
+import { ISSUE_TYPE } from '../config/constants.js';
 import {
   escapeJql,
   fieldText,
   findCustomFieldId
-} from '../lib/jira';
+} from '../lib/jira.js';
+import { getResolvedFieldMapping } from '../lib/fields.js';
+import { getActiveProjectScope } from '../lib/projects.js';
+import { listSpaces } from '../services/confluence.js';
 
 /**
  * Converts a plain string to simple Atlassian Document Format (ADF)
@@ -39,39 +43,30 @@ export function toADF(text) {
  * Returns real dropdown options for site, category, Protocol version, Root cause, Report status,
  * Protocol Deviation issue type id, Task issue type id, and the CLIN project id.
  */
-export async function getCreateMeta() {
-  console.log('getCreateMeta v1');
-  // 1. Get Project ID for CLIN
-  const projectRes = await api.asUser().requestJira(route`/rest/api/3/project/CLIN`);
+export async function getCreateMeta(requestedProjectKey = null) {
+  const scope = await getActiveProjectScope('user');
+  const projectKey = requestedProjectKey
+    || (scope.targetProjectKeys && scope.targetProjectKeys[0])
+    || (scope.detectedProjects && scope.detectedProjects[0]?.key)
+    || 'CLIN';
+
+  // 1. Get Project metadata
+  const projectRes = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`);
   if (!projectRes.ok) {
     const errorText = await projectRes.text();
-    throw new Error(`Failed to fetch project CLIN (status ${projectRes.status}): ${errorText}`);
+    throw new Error(`Failed to fetch project ${projectKey} (status ${projectRes.status}): ${errorText}`);
   }
   const projectData = await projectRes.json();
   const projectId = projectData.id;
 
-  // 2. Find issue types for CLIN
+  // 2. Find issue types
   const issueTypes = projectData.issueTypes || [];
   const deviationType = issueTypes.find(t => t.name.trim().toLowerCase() === ISSUE_TYPE.toLowerCase());
   const taskType = issueTypes.find(t => t.name.trim().toLowerCase() === 'task') || issueTypes.find(t => !t.subtask && t.id !== deviationType?.id);
 
-  // 3. Fetch custom fields metadata
-  const fieldResponse = await api.asUser().requestJira(route`/rest/api/3/field`);
-  if (!fieldResponse.ok) {
-    const errorText = await fieldResponse.text();
-    throw new Error(`Failed to fetch fields (status ${fieldResponse.status}): ${errorText}`);
-  }
-  const allFields = await fieldResponse.json();
-
-  const fieldMapping = {
-    site: findCustomFieldId(allFields, 'site'),
-    category: findCustomFieldId(allFields, 'category'),
-    subjectId: findCustomFieldId(allFields, 'Subject ID'),
-    protocolVersion: findCustomFieldId(allFields, 'Protocol version'),
-    rootCause: findCustomFieldId(allFields, 'Root cause'),
-    reportStatus: findCustomFieldId(allFields, 'Report status'),
-    dateDetected: findCustomFieldId(allFields, 'date detected')
-  };
+  // 3. Fetch custom fields metadata using unified mapper
+  const resolved = await getResolvedFieldMapping({ as: 'user' });
+  const fieldMapping = resolved.mapping;
 
   // 4. Fetch create metadata for Protocol Deviation
   let deviationFieldsMeta = {};
@@ -132,11 +127,10 @@ export async function getCreateMeta() {
 
   return {
     projectId,
-    projectKey: 'CLIN',
+    projectKey,
     deviationTypeId: deviationType?.id || null,
     taskTypeId: taskType?.id || null,
     fieldMapping,
-    allFields: allFields.map(f => ({ id: f.id, name: f.name })),
     options: {
       site: siteOptions,
       category: categoryOptions,
@@ -150,10 +144,11 @@ export async function getCreateMeta() {
 /**
  * Resolver: getAssignableUsers(query)
  */
-export async function getAssignableUsers(query = '') {
-  console.log('getAssignableUsers v1');
+export async function getAssignableUsers(query = '', projectKey = null) {
+  const scope = await getActiveProjectScope('user');
+  const targetProject = projectKey || (scope.targetProjectKeys && scope.targetProjectKeys[0]) || 'CLIN';
   const q = encodeURIComponent(query || '');
-  const res = await api.asUser().requestJira(route`/rest/api/3/user/assignable/search?project=CLIN&query=${q}`);
+  const res = await api.asUser().requestJira(route`/rest/api/3/user/assignable/search?project=${targetProject}&query=${q}`);
   if (!res.ok) {
     const errorText = await res.text();
     throw new Error(`Failed to search users (status ${res.status}): ${errorText}`);
@@ -171,7 +166,6 @@ export async function getAssignableUsers(query = '') {
  * Resolver: createDeviation(payload)
  */
 export async function createDeviation(payload) {
-  console.log('createDeviation v1');
   const {
     summary,
     description,
@@ -317,7 +311,6 @@ export async function createDeviation(payload) {
  * Resolver: createCapaTask({ deviationKey, title, assigneeAccountId, dueDate, description })
  */
 export async function createCapaTask(payload) {
-  console.log('createCapaTask v1');
   const { deviationKey, title, assigneeAccountId, dueDate, description } = payload || {};
   if (!deviationKey) throw new Error('deviationKey is required.');
   if (!title || !title.trim()) throw new Error('Title is required.');
@@ -395,7 +388,6 @@ export async function createCapaTask(payload) {
  * Resolver: createSiteTask({ site, title, assigneeAccountId, dueDate, type })
  */
 export async function createSiteTask(payload) {
-  console.log('createSiteTask v1');
   const { site, title, assigneeAccountId, dueDate, type } = payload || {};
   if (!title || !title.trim()) throw new Error('Task title is required.');
 
@@ -437,12 +429,11 @@ export async function createSiteTask(payload) {
  * Posts a formal escalation comment and raises priority to High if allowed.
  */
 export async function escalateCapa(payload) {
-  console.log('escalateCapa v1');
   const { issueKey } = payload || {};
   if (!issueKey) throw new Error('issueKey is required.');
 
   // 1. Post escalation comment
-  const commentText = `⚠️ GCP ESCALATION NOTICE: Corrective action for deviation ${issueKey} has been formally escalated to the Lead Study Investigator and Clinical QA Safety Committee.`;
+  const commentText = `⚠️ ESCALATION NOTICE: Corrective action for deviation ${issueKey} has been formally escalated to the Lead Study Investigator and Clinical QA Safety Committee.`;
   const commentRes = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
     method: 'POST',
     headers: {
@@ -484,7 +475,6 @@ export async function escalateCapa(payload) {
  * Resolver: updateReportStatus({ issueKey, status })
  */
 export async function updateReportStatus(payload) {
-  console.log('updateReportStatus v1');
   const { issueKey, status } = payload || {};
   if (!issueKey) throw new Error('issueKey is required.');
   if (!status) throw new Error('Status is required.');
@@ -535,7 +525,6 @@ export async function updateReportStatus(payload) {
  * Resolver: transitionIssue({ issueKey, targetStatus })
  */
 export async function transitionIssue(payload) {
-  console.log('transitionIssue v1');
   const { issueKey, targetStatus } = payload || {};
   if (!issueKey) throw new Error('issueKey is required.');
 
@@ -585,7 +574,6 @@ export async function transitionIssue(payload) {
  * Resolver: updateDeviation({ issueKey, fields })
  */
 export async function updateDeviation(payload) {
-  console.log('updateDeviation v1');
   const { issueKey, fields } = payload || {};
   if (!issueKey) throw new Error('issueKey is required.');
   if (!fields) throw new Error('Fields object is required.');
@@ -624,18 +612,22 @@ export async function updateDeviation(payload) {
   return { ok: true, issueKey };
 }
 
+export async function getConfluenceSpaces() {
+  return listSpaces(50);
+}
+
 /**
  * Resolver: getSettings()
  */
 export async function getSettings() {
-  console.log('getSettings v1');
   const defaultSettings = {
     overdueThresholdDays: 0,
     targetThreshold: 15,
-    repeatIssueThreshold: 2
+    repeatIssueThreshold: 2,
+    confluenceSpaceId: ''
   };
   try {
-    const saved = await storage.get('app_settings');
+    const saved = await kvs.get('app_settings');
     return { ...defaultSettings, ...(saved || {}) };
   } catch (e) {
     console.warn('Could not read settings from storage:', e.message);
@@ -647,14 +639,14 @@ export async function getSettings() {
  * Resolver: saveSettings(newSettings)
  */
 export async function saveSettings(payload) {
-  console.log('saveSettings v1');
-  const { overdueThresholdDays, targetThreshold, repeatIssueThreshold } = payload || {};
+  const { overdueThresholdDays, targetThreshold, repeatIssueThreshold, confluenceSpaceId } = payload || {};
   const settingsToSave = {
     overdueThresholdDays: Number(overdueThresholdDays ?? 0),
     targetThreshold: Number(targetThreshold ?? 15),
-    repeatIssueThreshold: Number(repeatIssueThreshold ?? 2)
+    repeatIssueThreshold: Number(repeatIssueThreshold ?? 2),
+    confluenceSpaceId: confluenceSpaceId ? String(confluenceSpaceId) : ''
   };
 
-  await storage.set('app_settings', settingsToSave);
+  await kvs.set('app_settings', settingsToSave);
   return { ok: true, settings: settingsToSave };
 }

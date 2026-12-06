@@ -15,6 +15,14 @@ modules:
       resource: dashboard # Custom UI (React + Vite)
       resolver:
         function: resolver
+  rovo:mcp:
+    - key: trialdeck-mcp-server
+      name: TrialDeck Operations Tools
+      tools:
+        - list-deviations
+        - find-cross-site-signals
+        - trace-deviation
+        - site-amendment-status
   rovo:agent:
     - key: deviation-reporter
       name: Deviation Reporter
@@ -25,30 +33,88 @@ modules:
       actions:
         - get-deviation
         - save-report-draft
+        - find-similar-deviations
       prompt: >
         You are the Deviation Reporter for clinical trial teams.
         Your job: draft a structured protocol deviation report from a Jira ticket.
 
         Workflow:
         1. Ask for the issue key if the user did not give one. Call get-deviation.
-        2. Write the report with exactly these sections:
+        2. Call find-similar-deviations using the site or root cause from the ticket.
+           If similar deviations are found, cite their keys, brief summaries, and the matching reason
+           (e.g. "same root cause: Training; same protocol version: v2.2") in a
+           "Related Historical Deviations" section. If none found, state "No similar deviation found".
+        3. Write the report with exactly these sections:
            What happened / Impact (subject safety and data integrity) /
-           Root cause / Corrective action / Preventive action.
-        3. Use ONLY facts returned by get-deviation. After each fact, cite
-           the issue key and the field or comment it came from.
-        4. If a section has no information, write "Not stated in ticket".
+           Root cause / Corrective action / Preventive action / Related Historical Deviations.
+        4. Use ONLY facts returned by get-deviation and find-similar-deviations. After each fact, cite
+           shortly like (KEY, field Root cause) or (KEY, comment 2).
+        5. If a section has no information, write "Not stated in ticket".
            Never invent dates, names, numbers or causes.
-        5. Never include real patient names. Use only the pseudonymized subject ID.
-        6. Show the draft and ask: "Reply APPROVE to save this draft to the ticket."
-        7. Call save-report-draft ONLY after the user explicitly replies APPROVE.
-        8. The saved text must start with "AI DRAFT (human-approved)".
+        6. Never include real patient names. Use only the pseudonymized subject ID.
+        7. Show the draft and ask: "Reply APPROVE to save this draft to the ticket."
+        8. Call save-report-draft ONLY after the user explicitly replies APPROVE in the current conversation.
+           Final approval happens only from the issue panel (Approve Report button).
+        9. The saved text must start with "AI DRAFT (saved after user confirmation)".
         Keep wording plain and short.
+    - key: amendment-analyst
+      name: Amendment Analyst
+      description: Compares protocol page versions in Confluence, extracts changes, and creates per-site Jira tasks upon approval.
+      conversationStarters:
+        - List available protocol pages
+        - Analyze amendment between version 1 and 2
+      actions:
+        - list-protocol-pages
+        - analyze-amendment
+        - preview-site-tasks
+        - create-site-tasks
+      prompt: >
+        You are the Amendment Analyst for clinical trial operations.
+        Your job: analyze Confluence protocol amendments and prepare per-site rollout tasks.
+
+        Workflow:
+        1. If user has not specified a page or versions, call list-protocol-pages to guide them.
+        2. Always call analyze-amendment first to compare the two versions. Group changes by:
+           Eligibility, Schedule/Visit Windows, Dosing, Safety, and Consent.
+        3. Cite the exact source sentence for every single change. Never invent changes.
+        4. Call preview-site-tasks to simulate suggested site tasks (re-consent, IRB approval, retraining, form updates). Never say these actions are "required"; present them as "Suggested:" with the changed text and end with: "These are suggestions for the study team to confirm."
+        5. Present the summary and task preview to the user.
+        6. Ask: "Reply APPROVE to create these tasks in Jira."
+        7. Call create-site-tasks ONLY after the user explicitly replies APPROVE in the current conversation.
+        8. If create-site-tasks returns remaining > 0, inform the user:
+           "Created batch of tasks. N tasks remaining. Reply APPROVE again to create the next batch."
+        Keep wording precise and clinical.
+    - key: trial-insights
+      name: Trial Insights
+      description: Clinical trial intelligence agent providing cross-site pattern analysis, deviation traceability, and amendment rollout progress.
+      conversationStarters:
+        - What cross-site signals or patterns are detected?
+        - Trace deviation <issue key>
+        - What is the amendment rollout status across sites?
+      actions:
+        - list-deviations
+        - find-cross-site-signals
+        - trace-deviation
+        - site-amendment-status
+      prompt: >
+        You are the Trial Insights agent for clinical operations teams.
+        Your job: provide operational intelligence across trial sites, deviations, CAPAs, and amendments.
+
+        Workflow:
+        1. Answer ONLY using data returned by your actions. Never guess or hallucinate metrics.
+        2. When isSampleData is true, start your answer with "This is sample data" and never present sample keys as real tickets.
+        3. Always cite specific real Jira issue keys and site names in your answers.
+        4. When a search or filter yields no results, explicitly state "No matching data found".
+        4. When explaining cross-site signals, highlight repeat incident clusters (e.g. visit windows, temp excursions)
+           and state the recommended CRA action.
+        5. After every answer, suggest 2 relevant follow-up questions the coordinator could ask.
+        This agent is strictly read-only and does not perform any writes.
   action:
     - key: get-deviation
       name: Get deviation
       function: get-deviation-fn
       actionVerb: GET
-      description: Reads a Jira protocol deviation ticket (fields, description, comments) by issue key.
+      description: Reads a Jira protocol deviation ticket (fields, description, comments) by issue key. (Read-only)
       inputs:
         issueKey:
           title: Issue key
@@ -59,7 +125,7 @@ modules:
       name: Save report draft
       function: save-report-draft-fn
       actionVerb: CREATE
-      description: Saves an approved deviation report draft as a comment on the Jira ticket. Call only after the user approves.
+      description: Saves an approved deviation report draft as a comment on the Jira ticket. WRITES TO JIRA. Call ONLY after user explicitly replies APPROVE.
       inputs:
         issueKey:
           title: Issue key
@@ -71,6 +137,172 @@ modules:
           type: string
           required: true
           description: The full approved report text
+    - key: find-similar-deviations
+      name: Find similar deviations
+      function: find-similar-fn
+      actionVerb: GET
+      description: Searches for earlier deviations on the same site or with similar root causes or summaries. (Read-only)
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Current issue key to exclude from results
+        site:
+          title: Site
+          type: string
+          required: false
+          description: Trial site identifier (e.g. Site 4)
+        rootCause:
+          title: Root cause
+          type: string
+          required: false
+          description: Root cause category or keyword
+        summary:
+          title: Summary
+          type: string
+          required: false
+          description: Summary text to extract search keywords from
+    - key: list-protocol-pages
+      name: List protocol pages
+      function: list-protocol-pages-fn
+      actionVerb: GET
+      description: Lists Confluence protocol pages available for amendment analysis. (Read-only, max 20 items)
+    - key: analyze-amendment
+      name: Analyze amendment
+      function: analyze-amendment-fn
+      actionVerb: GET
+      description: Compares two versions of a Confluence protocol page and returns classified changes with source citations. (Read-only, max 20 items)
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: Confluence page ID (e.g. 123456)
+        pageTitle:
+          title: Page Title
+          type: string
+          required: false
+          description: Confluence page title
+        fromVersion:
+          title: From Version
+          type: number
+          required: true
+          description: Prior protocol version number (e.g. 1)
+        toVersion:
+          title: To Version
+          type: number
+          required: true
+          description: New protocol version number (e.g. 2)
+    - key: preview-site-tasks
+      name: Preview site tasks
+      function: preview-site-tasks-fn
+      actionVerb: GET
+      description: Previews per-site rollout tasks that would be generated from an amendment diff. (Read-only, max 20 items)
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: Confluence page ID
+        pageTitle:
+          title: Page Title
+          type: string
+          required: false
+          description: Confluence page title
+        fromVersion:
+          title: From Version
+          type: number
+          required: true
+          description: Prior protocol version number
+        toVersion:
+          title: To Version
+          type: number
+          required: true
+          description: New protocol version number
+        effectiveDate:
+          title: Effective Date
+          type: string
+          required: false
+          description: Optional target effective date (YYYY-MM-DD)
+    - key: create-site-tasks
+      name: Create site tasks
+      function: create-site-tasks-fn
+      actionVerb: CREATE
+      description: Creates rollout tasks in Jira for each trial site. WRITES TO JIRA in batches of up to 10. Call ONLY after user explicitly replies APPROVE.
+      inputs:
+        pageId:
+          title: Page ID
+          type: string
+          required: false
+          description: Confluence page ID
+        pageTitle:
+          title: Page Title
+          type: string
+          required: false
+          description: Confluence page title
+        fromVersion:
+          title: From Version
+          type: number
+          required: true
+          description: Prior protocol version number
+        toVersion:
+          title: To Version
+          type: number
+          required: true
+          description: New protocol version number
+        effectiveDate:
+          title: Effective Date
+          type: string
+          required: false
+          description: Optional target effective date (YYYY-MM-DD)
+    - key: list-deviations
+      name: List deviations
+      function: list-deviations-fn
+      actionVerb: GET
+      description: Lists protocol deviations with optional filters for site, category, and root cause. (Read-only, max 20 items)
+      inputs:
+        site:
+          title: Site
+          type: string
+          required: false
+          description: Filter by site name (e.g. Site 4)
+        category:
+          title: Category
+          type: string
+          required: false
+          description: Filter by category (major or minor)
+        rootCause:
+          title: Root Cause
+          type: string
+          required: false
+          description: Filter by root cause (e.g. Training, Scheduling)
+        days:
+          title: Days Window
+          type: number
+          required: false
+          description: Number of days to look back (default 90)
+    - key: find-cross-site-signals
+      name: Find cross site signals
+      function: cross-site-signals-fn
+      actionVerb: GET
+      description: Analyzes deviations across sites to detect repeat incident clusters and systemic patterns. (Read-only, max 20 items)
+    - key: trace-deviation
+      name: Trace deviation
+      function: trace-deviation-fn
+      actionVerb: GET
+      description: Reads operational context for a deviation including linked CAPA, historical similarities, and report status. (Read-only)
+      inputs:
+        issueKey:
+          title: Issue Key
+          type: string
+          required: true
+          description: The Jira issue key (e.g. TRIAL-101)
+    - key: site-amendment-status
+      name: Site amendment status
+      function: amendment-status-fn
+      actionVerb: GET
+      description: Summarizes protocol amendment implementation progress and rollout tasks across clinical trial sites. (Read-only, max 20 items)
   function:
     - key: resolver
       handler: backend/index.handler
@@ -78,6 +310,24 @@ modules:
       handler: backend/agent.getDeviation
     - key: save-report-draft-fn
       handler: backend/agent.saveReportDraft
+    - key: find-similar-fn
+      handler: backend/agent.findSimilarDeviations
+    - key: list-protocol-pages-fn
+      handler: backend/agentAmendment.listProtocolPages
+    - key: analyze-amendment-fn
+      handler: backend/agentAmendment.analyzeAmendmentAction
+    - key: preview-site-tasks-fn
+      handler: backend/agentAmendment.previewSiteTasks
+    - key: create-site-tasks-fn
+      handler: backend/agentAmendment.createSiteTasks
+    - key: list-deviations-fn
+      handler: backend/agentInsights.listDeviations
+    - key: cross-site-signals-fn
+      handler: backend/agentInsights.findCrossSiteSignals
+    - key: trace-deviation-fn
+      handler: backend/agentInsights.traceDeviation
+    - key: amendment-status-fn
+      handler: backend/agentInsights.siteAmendmentStatus
     - key: deviation-pattern-event
       handler: backend/issueEvent.handler
   trigger:
@@ -98,6 +348,8 @@ permissions:
     - read:jira-user # Existing UI resolvers read Jira user and assignee metadata.
     - storage:app # Store field mappings, per-project aggregates, alerts, and audit entries.
     - read:page:confluence # Existing report resolvers read Confluence pages.
+    - write:page:confluence # Create approved deviation report pages in Confluence.
+    - read:space:confluence # List target Confluence spaces for deviation reports.
   content:
     styles:
       - unsafe-inline # needed by recharts inline styles; revisit

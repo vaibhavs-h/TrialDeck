@@ -1,10 +1,6 @@
-const topNav = [
-  { label: 'Your work', href: '#/' },
-  { label: 'Projects', href: '#/' },
-  { label: 'Filters', href: '#/capa' },
-  { label: 'Dashboards', href: '#/' },
-  { label: 'Apps', href: '#/' },
-];
+import { useEffect, useState } from 'react';
+import { invoke } from '@forge/bridge';
+
 const subNav = [
   { label: 'Overview', href: '#/' },
   { label: 'Deviations', href: '#/coordinator' },
@@ -24,23 +20,51 @@ const sideNav = [
   { icon: 'settings', label: 'Hub Settings', href: '#/settings' },
 ];
 
+const SETUP_URL = 'https://github.com/vaibhavs-h/TrialDeck/blob/main/SETUP.md';
+
 const Icon = ({ name, className = '' }) => (
   <span className={`material-symbols-outlined ${className}`}>{name}</span>
 );
 
 const iconBtn =
-  'p-space-xs text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded transition-colors flex items-center justify-center';
+  'p-space-xs text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface rounded transition-colors flex items-center justify-center cursor-pointer';
 
 export default function Shell({ children, activeSub = 'Overview', activeSide = 'Operational Summary' }) {
+  const [scope, setScope] = useState(null);
+  const [scopeModalOpen, setScopeModalOpen] = useState(false);
+  const [savingScope, setSavingScope] = useState(false);
+
+  const loadScope = () => {
+    invoke('getProjectScope')
+      .then(res => setScope(res))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadScope();
+  }, []);
+
+  const handleSelectScope = async (scopeKey) => {
+    setSavingScope(true);
+    try {
+      const updated = await invoke('setProjectScope', { scopeKey });
+      setScope(updated);
+      setScopeModalOpen(false);
+      window.location.reload();
+    } catch {
+      setSavingScope(false);
+    }
+  };
+
+  const scopeLabel = scope?.isAllProjects
+    ? (scope.detectedProjects?.length ? `All Projects (${scope.detectedProjects.length})` : 'All Projects')
+    : (scope?.selectedProject ? `${scope.selectedProject.name} (${scope.selectedProject.key})` : 'All Projects');
   return (
     <>
       <div className="fixed top-0 left-0 right-0 z-50 flex flex-col bg-surface-container-lowest border-b border-outline-variant">
         {/* Jira top bar */}
         <header className="h-14 w-full px-margin flex items-center justify-between border-b border-outline-variant bg-surface-container-lowest">
           <div className="flex items-center gap-space-md">
-            <button type="button" aria-label="App switcher" className={iconBtn}>
-              <Icon name="apps" className="text-[20px]" />
-            </button>
             <div className="flex items-center gap-space-sm">
               <div className="w-6 h-6 rounded bg-primary-container flex items-center justify-center">
                 <Icon name="developer_board" className="text-on-primary text-[16px]" />
@@ -50,46 +74,28 @@ export default function Shell({ children, activeSub = 'Overview', activeSide = '
             <span className="text-outline-variant">/</span>
             <div className="flex items-center gap-space-xs">
               <span className="font-headline-sm text-headline-sm text-on-surface font-semibold">TrialDeck</span>
-              <span className="text-on-surface-variant font-body-md text-body-md hidden sm:inline">/ Clinical Operations</span>
+              <span className="text-on-surface-variant font-body-md text-body-md hidden sm:inline">/ {scopeLabel}</span>
             </div>
-            <nav className="hidden xl:flex items-center gap-space-md ml-space-md">
-              {topNav.map(({ label, href }) => {
-                const active = label === 'Apps';
-                return (
-                  <a
-                    key={label}
-                    href={href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`py-4 font-headline-sm text-headline-sm transition-colors ${
-                      active
-                        ? 'text-primary font-bold border-b-2 border-primary'
-                        : 'text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {label}
-                  </a>
-                );
-              })}
-            </nav>
           </div>
           <div className="flex items-center gap-space-sm">
-            <div className="relative hidden md:flex items-center">
-              <Icon name="search" className="absolute left-2 text-outline text-[18px]" />
-              <input
-                type="text"
-                placeholder="Search (/)"
-                className="h-8 pl-8 pr-3 w-56 lg:w-72 bg-surface-container-lowest border border-outline-variant rounded font-body-md text-body-md text-on-surface placeholder:text-outline focus:outline-none focus:border-primary-container focus:ring-1 focus:ring-primary-container transition-all"
-              />
-              <kbd className="absolute right-2 top-1.5 px-1 py-0.5 font-code text-[10px] bg-surface-container text-on-surface-variant rounded border border-outline-variant">/</kbd>
-            </div>
-            {['notifications', 'help', 'settings'].map((n) => (
-              <button key={n} type="button" aria-label={n} className={iconBtn}>
-                <Icon name={n} className="text-[20px]" />
-              </button>
-            ))}
-            <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center ml-space-xs">
-              <Icon name="person" className="text-on-primary text-[18px]" />
-            </div>
+            <a
+              href={SETUP_URL}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Setup guide"
+              title="Open SETUP.md guide"
+              className={iconBtn}
+            >
+              <Icon name="help" className="text-[20px]" />
+            </a>
+            <a
+              href="#/settings"
+              aria-label="Settings"
+              title="Hub Settings"
+              className={iconBtn}
+            >
+              <Icon name="settings" className="text-[20px]" />
+            </a>
           </div>
         </header>
 
@@ -148,11 +154,61 @@ export default function Shell({ children, activeSub = 'Overview', activeSide = '
             </a>
           ))}
         </nav>
-        <div className="mt-auto pt-space-md border-t border-outline-variant px-space-sm flex items-center justify-between text-outline">
-          <span className="font-code text-code text-[11px]">CLIN Active</span>
-          <Icon name="lock" className="text-[16px]" />
-        </div>
+        <button
+          type="button"
+          onClick={() => setScopeModalOpen(true)}
+          title="Change active project scope"
+          className="mt-auto pt-space-md border-t border-outline-variant px-space-sm flex items-center justify-between text-outline hover:text-on-surface w-full text-left cursor-pointer"
+        >
+          <span className="font-code text-code text-[11px] truncate max-w-[170px]" title={scopeLabel}>
+            {scopeLabel}
+          </span>
+          <Icon name="clinical_notes" className="text-[16px] text-primary" />
+        </button>
       </aside>
+
+      {scopeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#091E42]/50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-5 border border-[#DFE1E6]">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="font-headline-md text-[#172B4D] font-bold">Select Project Scope</h2>
+              <button type="button" onClick={() => setScopeModalOpen(false)} className="text-[#6B778C] hover:text-[#172B4D]">
+                <Icon name="close" className="text-[20px]" />
+              </button>
+            </div>
+            <p className="font-body-md text-[13px] text-[#6B778C] mb-4">
+              Choose which Jira project&apos;s Protocol Deviations to display across TrialDeck.
+            </p>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                disabled={savingScope}
+                onClick={() => handleSelectScope('ALL')}
+                className={`px-3 py-2 rounded border text-left text-[13px] font-medium ${
+                  scope?.isAllProjects ? 'border-[#0052CC] bg-[#DEEBFF] text-[#0747A6]' : 'border-[#DFE1E6] hover:bg-[#F4F5F7]'
+                }`}
+              >
+                All Projects ({scope?.detectedProjects?.length || 0} detected)
+              </button>
+              {(scope?.detectedProjects || []).map(p => (
+                <button
+                  key={p.key}
+                  type="button"
+                  disabled={savingScope}
+                  onClick={() => handleSelectScope(p.key)}
+                  className={`px-3 py-2 rounded border text-left text-[13px] font-medium ${
+                    !scope?.isAllProjects && scope?.selectedScope === p.key
+                      ? 'border-[#0052CC] bg-[#DEEBFF] text-[#0747A6]'
+                      : 'border-[#DFE1E6] hover:bg-[#F4F5F7]'
+                  }`}
+                >
+                  {p.name} ({p.key})
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="pl-64">
         <main className="relative pt-[6.5rem] min-h-screen bg-surface w-full px-margin">{children}</main>

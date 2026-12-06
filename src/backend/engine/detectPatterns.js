@@ -160,6 +160,75 @@ export function detectPatterns(issues, patternRules, now = Date.now()) {
   ];
 }
 
+const STOP_WORDS = new Set([
+  'with', 'from', 'that', 'this', 'were', 'have', 'been', 'into', 'over',
+  'under', 'after', 'before', 'during', 'without', 'within', 'about',
+  'protocol', 'deviation', 'deviations', 'site', 'sites', 'study', 'trial',
+]);
+
+function summaryKeywords(summary) {
+  return [...new Set(
+    String(summary || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(w => w.length >= 4 && !STOP_WORDS.has(w))
+  )];
+}
+
+export function findRepeatSites(issues, threshold = 2, activeSites = 0) {
+  const minCount = Math.max(2, Number(threshold) || 2);
+  const bySite = groupBy(
+    (issues || []).filter(issue => issue.site && issue.site !== 'Unassigned'),
+    issue => issue.site,
+  );
+
+  const details = [];
+  for (const [site, group] of bySite.entries()) {
+    if (group.length < minCount) continue;
+
+    // 1. Check same root cause
+    const causeCounts = new Map();
+    for (const issue of group) {
+      const rc = String(issue.rootCause || '').trim();
+      if (!rc || rc === 'Not specified') continue;
+      causeCounts.set(rc, (causeCounts.get(rc) || 0) + 1);
+    }
+    const topCause = [...causeCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (topCause && topCause[1] >= minCount) {
+      details.push({
+        site,
+        count: group.length,
+        reason: `${topCause[1]}x root cause: ${topCause[0]}`,
+      });
+      continue;
+    }
+
+    // 2. Check shared normalized summary keyword
+    const kwCounts = new Map();
+    for (const issue of group) {
+      for (const kw of summaryKeywords(issue.summary)) {
+        kwCounts.set(kw, (kwCounts.get(kw) || 0) + 1);
+      }
+    }
+    const topKw = [...kwCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (topKw && topKw[1] >= minCount) {
+      details.push({
+        site,
+        count: group.length,
+        reason: `${topKw[1]}x keyword: "${topKw[0]}"`,
+      });
+    }
+  }
+
+  return {
+    count: details.length,
+    sites: details.map(d => d.site).join(', '),
+    details,
+    activeSites: activeSites || bySite.size,
+  };
+}
+
 export function summarizeAggregates(issues, alerts, computedAt = new Date().toISOString()) {
   const bySite = {};
   const byCategory = {};

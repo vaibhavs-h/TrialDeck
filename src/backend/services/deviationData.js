@@ -7,6 +7,7 @@ import {
   JiraRequestError,
   searchAll,
 } from '../lib/jira.js';
+import { getResolvedFieldMapping } from '../lib/fields.js';
 import {
   deviationsInProject,
   deviationsInWindow,
@@ -15,13 +16,13 @@ import {
 import { normalizeDeviation } from '../lib/mapper.js';
 
 const FIELD_LABELS = {
-  site: 'Site',
-  category: 'Category',
+  site: 'site',
+  category: 'category',
   subjectId: 'Subject ID',
-  protocolVersion: 'Protocol Version',
-  rootCause: 'Root Cause',
-  dateDetected: 'Date Detected',
-  reportStatus: 'Report Status',
+  protocolVersion: 'Protocol version',
+  rootCause: 'Root cause',
+  dateDetected: 'date detected',
+  reportStatus: 'Report status',
 };
 
 const DEVIATION_FIELDS = [
@@ -57,30 +58,19 @@ async function fetchFieldMetadata(as) {
 
 export async function getFeatureConfig(as = 'user') {
   const config = await getConfig();
-  const storedMap = isRecord(config.fieldMap) ? config.fieldMap : {};
-  if (config.fieldMappingInitialized) return { ...config, fieldMap: storedMap };
+  const resolved = await getResolvedFieldMapping({ as });
+  const mergedMap = {
+    ...(config.fieldMap || {}),
+    ...(resolved.mapping || {}),
+  };
 
-  const discovered = { ...storedMap };
-  const missing = Object.keys(FIELD_LABELS).filter(key => !storedMap[key]);
-  if (missing.length === 0) {
-    return saveConfig({
-      ...config,
-      fieldMap: storedMap,
-      fieldMappingInitialized: true,
-    });
-  }
-
-  const metadata = await fetchFieldMetadata(as);
-  for (const [key, label] of Object.entries(FIELD_LABELS)) {
-    if (discovered[key]) continue;
-    const fieldId = findCustomFieldId(metadata, label);
-    if (fieldId) discovered[key] = fieldId;
-  }
-  return saveConfig({
+  return {
     ...config,
-    fieldMap: discovered,
-    fieldMappingInitialized: true,
-  });
+    fieldMap: mergedMap,
+    missingFields: resolved.missing || [],
+    missingRequired: resolved.missingRequired || [],
+    hasRequiredFields: resolved.hasRequired,
+  };
 }
 
 function customFieldIds(fieldMap) {
@@ -121,16 +111,44 @@ export async function fetchLinkedCapas(issues, capaIssueType, as = 'user') {
   return capaByKey;
 }
 
-export async function loadDeviationData(projectKey = 'CLIN', options = {}) {
-  validateProjectKey(projectKey);
+import { getActiveProjectScope } from '../lib/projects.js';
+
+export function filterDeviations(deviations, { site, category, days } = {}, now = Date.now()) {
+  const numDays = days !== null && days !== undefined && days !== '' ? Number(days) : null;
+  const cutoff = Number.isFinite(numDays) && numDays > 0 ? now - numDays * 86_400_000 : null;
+
+  return (deviations || []).filter(d => {
+    if (site && site !== 'all' && d.site !== site) return false;
+    if (category && category !== 'all' && d.category !== category) return false;
+    if (cutoff !== null) {
+      const ts = Date.parse(d.dateDetected || d.created || '');
+      if (!Number.isFinite(ts) || ts < cutoff || ts > now) return false;
+    }
+    return true;
+  });
+}
+
+export async function loadDeviationData(projectKey = null, options = {}) {
   const as = options.as === 'app' ? 'app' : 'user';
+  let targetProject = projectKey;
+  let activeScope = null;
+
+  if (!targetProject || targetProject === 'CLIN') {
+    activeScope = await getActiveProjectScope(as);
+    if (activeScope.targetProjectKeys && activeScope.targetProjectKeys.length > 0) {
+      targetProject = activeScope.isAllProjects ? activeScope.targetProjectKeys : activeScope.targetProjectKeys[0];
+    } else {
+      targetProject = 'ALL';
+    }
+  }
+
   const config = await getFeatureConfig(as);
   const fieldMap = config.fieldMap;
   const fields = [...new Set([...DEVIATION_FIELDS, ...customFieldIds(fieldMap)])];
   const query = options.days === null
-    ? deviationsInProject(projectKey, config.deviationIssueType, options.filters || {}, fieldMap)
+    ? deviationsInProject(targetProject, config.deviationIssueType, options.filters || {}, fieldMap)
     : deviationsInWindow(
-      projectKey,
+      targetProject,
       config.deviationIssueType,
       options.days ?? 90,
       options.filters || {},
@@ -138,6 +156,18 @@ export async function loadDeviationData(projectKey = 'CLIN', options = {}) {
     );
   const jql = `${query} ORDER BY created DESC`;
   const rawIssues = await searchAll(jql, fields, 100, { as, max: options.max || 5000 });
+  const filters = options.filters || {};
+  const hasFilters = Boolean(filters.site || filters.category || filters.rootCause || options.days !== null);
+  let hasAnyRealDeviations = rawIssues.length > 0;
+  if (!hasAnyRealDeviations && hasFilters) {
+    try {
+      const unfilteredQuery = deviationsInProject(targetProject, config.deviationIssueType, {}, fieldMap);
+      const probe = await searchAll(unfilteredQuery, ['key'], 1, { as, max: 1 });
+      hasAnyRealDeviations = probe.length > 0;
+    } catch {
+      hasAnyRealDeviations = false;
+    }
+  }
   const capaByKey = options.includeCapas === false
     ? {}
     : await fetchLinkedCapas(rawIssues, config.capaIssueType, as);
@@ -145,7 +175,7 @@ export async function loadDeviationData(projectKey = 'CLIN', options = {}) {
   const deviations = rawIssues.map(issue =>
     normalizeDeviation(issue, mapping, capaByKey, config)
   );
-  return { config, fieldMap, rawIssues, capaByKey, deviations };
+  return { config, fieldMap, rawIssues, capaByKey, deviations, projectScope: activeScope, hasAnyRealDeviations };
 }
 
 export async function loadIssueWithCapa(issueKey, as = 'user') {

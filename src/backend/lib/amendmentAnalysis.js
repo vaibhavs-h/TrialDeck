@@ -1,4 +1,4 @@
-import { diffArrays, diffWords } from 'diff';
+import { diffWords } from 'diff';
 
 /**
  * Pure logic for protocol amendment analysis (no Forge/Jira calls, so it is easy to test):
@@ -70,73 +70,206 @@ export function htmlToBlocks(html = '') {
 
 const clip = (t, n = 110) => (t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t);
 
+function normText(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function tokenSet(s) {
+  return new Set(normText(s).split(' ').filter(Boolean));
+}
+
+function tokenSimilarity(a, b) {
+  const sa = tokenSet(a);
+  const sb = tokenSet(b);
+  if (sa.size === 0 && sb.size === 0) return 1;
+  if (sa.size === 0 || sb.size === 0) return 0;
+  let overlap = 0;
+  for (const t of sa) {
+    if (sb.has(t)) overlap++;
+  }
+  return overlap / Math.max(sa.size, sb.size);
+}
+
+function groupIntoSections(blocks) {
+  const sections = [];
+  const byNorm = new Map();
+  for (const b of blocks || []) {
+    const heading = String(b.section || '').trim();
+    const norm = normText(heading);
+    let sec = byNorm.get(norm);
+    if (!sec) {
+      sec = { heading, norm, blocks: [] };
+      byNorm.set(norm, sec);
+      sections.push(sec);
+    }
+    sec.blocks.push(b);
+  }
+  return sections;
+}
+
+function diffWithinSection(fromBlocks, toBlocks, sectionHeading, push) {
+  const usedTo = new Set();
+  const unmatchedFrom = [];
+
+  // 1. Exact matches first
+  for (const fb of fromBlocks) {
+    const idx = toBlocks.findIndex((tb, j) => !usedTo.has(j) && tb.text === fb.text);
+    if (idx !== -1) {
+      usedTo.add(idx);
+    } else {
+      unmatchedFrom.push(fb);
+    }
+  }
+
+  const unmatchedTo = toBlocks
+    .map((tb, j) => (usedTo.has(j) ? null : tb))
+    .filter(Boolean);
+
+  // 2. Pair remaining blocks by token similarity (never by position)
+  const pairs = [];
+  for (let i = 0; i < unmatchedFrom.length; i++) {
+    for (let j = 0; j < unmatchedTo.length; j++) {
+      const sim = tokenSimilarity(unmatchedFrom[i].text, unmatchedTo[j].text);
+      if (sim >= 0.35) {
+        pairs.push({ i, j, sim });
+      }
+    }
+  }
+  pairs.sort((a, b) => b.sim - a.sim);
+
+  const pairedFrom = new Set();
+  const pairedTo = new Set();
+  for (const { i, j } of pairs) {
+    if (pairedFrom.has(i) || pairedTo.has(j)) continue;
+    pairedFrom.add(i);
+    pairedTo.add(j);
+    const before = unmatchedFrom[i].text;
+    const after = unmatchedTo[j].text;
+    push({
+      type: 'modified',
+      section: sectionHeading,
+      before,
+      after,
+      title: clip(after),
+      inline: diffWords(before, after),
+    });
+  }
+
+  for (let i = 0; i < unmatchedFrom.length; i++) {
+    if (pairedFrom.has(i)) continue;
+    const before = unmatchedFrom[i].text;
+    push({
+      type: 'removed',
+      section: sectionHeading,
+      before,
+      after: '',
+      title: clip(before),
+      inline: [],
+    });
+  }
+
+  for (let j = 0; j < unmatchedTo.length; j++) {
+    if (pairedTo.has(j)) continue;
+    const after = unmatchedTo[j].text;
+    push({
+      type: 'added',
+      section: sectionHeading,
+      before: '',
+      after,
+      title: clip(after),
+      inline: [],
+    });
+  }
+}
+
 /**
- * Block-level diff. A removed block directly followed by an added block is reported as one
- * "modified" change, with a word-level diff so the UI can highlight exactly what moved.
+ * Section-aware diff. Aligns sections by normalized heading (falling back to similarity),
+ * then aligns sentences within each section by token similarity. Never pairs across sections.
  * @returns {{ id: string, type: 'added'|'removed'|'modified', section: string, before: string,
  *   after: string, title: string, inline: {value: string, added?: boolean, removed?: boolean}[] }[]}
  */
 export function diffBlocks(fromBlocks, toBlocks) {
-  const parts = diffArrays(
-    fromBlocks.map((b) => b.text),
-    toBlocks.map((b) => b.text),
-  );
+  const fromSections = groupIntoSections(fromBlocks);
+  const toSections = groupIntoSections(toBlocks);
 
   const changes = [];
-  let i = 0; // index into fromBlocks
-  let j = 0; // index into toBlocks
   const push = (c) => changes.push({ id: `c${changes.length + 1}`, ...c });
 
-  for (let p = 0; p < parts.length; p++) {
-    const part = parts[p];
-    if (!part.added && !part.removed) {
-      i += part.value.length;
-      j += part.value.length;
-      continue;
-    }
-    if (part.removed) {
-      const next = parts[p + 1];
-      const removed = part.value;
-      const added = next?.added ? next.value : [];
-      const pairs = Math.min(removed.length, added.length);
+  const matchedTo = new Set();
+  const sectionPairs = [];
 
-      for (let k = 0; k < pairs; k++) {
-        const before = removed[k];
-        const after = added[k];
-        push({
-          type: 'modified',
-          section: toBlocks[j + k].section || fromBlocks[i + k].section,
-          before,
-          after,
-          title: clip(after),
-          inline: diffWords(before, after),
-        });
-      }
-      for (let k = pairs; k < removed.length; k++) {
-        push({
-          type: 'removed', section: fromBlocks[i + k].section,
-          before: removed[k], after: '', title: clip(removed[k]), inline: [],
-        });
-      }
-      for (let k = pairs; k < added.length; k++) {
-        push({
-          type: 'added', section: toBlocks[j + k].section,
-          before: '', after: added[k], title: clip(added[k]), inline: [],
-        });
-      }
-      i += removed.length;
-      if (next?.added) { j += added.length; p++; }
-      continue;
+  // 1. Align sections by exact normalized heading
+  const unmatchedFromSec = [];
+  for (const fs of fromSections) {
+    const idx = toSections.findIndex((ts, j) => !matchedTo.has(j) && ts.norm === fs.norm);
+    if (idx !== -1) {
+      matchedTo.add(idx);
+      sectionPairs.push({ from: fs, to: toSections[idx] });
+    } else {
+      unmatchedFromSec.push(fs);
     }
-    // pure addition
-    part.value.forEach((text, k) => {
-      push({
-        type: 'added', section: toBlocks[j + k].section,
-        before: '', after: text, title: clip(text), inline: [],
-      });
-    });
-    j += part.value.length;
   }
+
+  // 2. Fallback: align renamed sections by heading similarity
+  const stillUnmatchedFrom = [];
+  for (const fs of unmatchedFromSec) {
+    let bestIdx = -1;
+    let bestSim = 0;
+    for (let j = 0; j < toSections.length; j++) {
+      if (matchedTo.has(j)) continue;
+      const sim = tokenSimilarity(fs.heading, toSections[j].heading);
+      if (sim >= 0.5 && sim > bestSim) {
+        bestSim = sim;
+        bestIdx = j;
+      }
+    }
+    if (bestIdx !== -1) {
+      matchedTo.add(bestIdx);
+      sectionPairs.push({ from: fs, to: toSections[bestIdx] });
+    } else {
+      stillUnmatchedFrom.push(fs);
+    }
+  }
+
+  // 3. Diff within each aligned section
+  for (const { from, to } of sectionPairs) {
+    diffWithinSection(from.blocks, to.blocks, to.heading || from.heading, push);
+  }
+
+  // 4. Removed sections
+  for (const fs of stillUnmatchedFrom) {
+    for (const fb of fs.blocks) {
+      push({
+        type: 'removed',
+        section: fs.heading,
+        before: fb.text,
+        after: '',
+        title: clip(fb.text),
+        inline: [],
+      });
+    }
+  }
+
+  // 5. Added sections
+  for (let j = 0; j < toSections.length; j++) {
+    if (matchedTo.has(j)) continue;
+    const ts = toSections[j];
+    for (const tb of ts.blocks) {
+      push({
+        type: 'added',
+        section: ts.heading,
+        before: '',
+        after: tb.text,
+        title: clip(tb.text),
+        inline: [],
+      });
+    }
+  }
+
   return changes;
 }
 
@@ -164,31 +297,34 @@ const RULES = {
 };
 
 const REASONS = {
-  reConsent: 'Participant-facing or risk wording changed',
-  irbApproval: 'Substantive change that ethics committees normally review',
-  retraining: 'Procedure or schedule changed, so staff need to be retrained',
-  formUpdates: 'Data capture is affected, so forms/eCRF need updating',
+  reConsent: 'Suggested: review participant consent/risk wording',
+  irbApproval: 'Suggested: review for IRB / ethics submission',
+  retraining: 'Suggested: retrain site staff on updated procedure',
+  formUpdates: 'Suggested: update site forms / eCRF',
 };
 
 const AREAS = [
-  { label: 'Criteria', tone: 'info', re: /\b(inclusion|exclusion|eligib\w*|age (limit|range))\b/i },
+  { label: 'Criteria', tone: 'info', re: /\b(inclusion|exclusion|eligib\w*|age (limit|range)|weight|diagnosis)\b/i },
   { label: 'Consent', tone: 'purple', re: /\b(consent|icf|assent|participant information)\b/i },
-  { label: 'Safety', tone: 'danger', re: /\b(safety|adverse|ecg|telemetry|risks?|stopping rules?)\b/i },
-  { label: 'Dosing / PK', tone: 'warning', re: /\b(dos(e|es|ing|age)|pk|pharmacokinetic\w*|sampling|infusion)\b/i },
+  { label: 'Safety', tone: 'danger', re: /\b(safety|adverse|ecg|telemetry|risks?|stopping rules?|hours?)\b/i },
+  { label: 'Dosing / PK', tone: 'warning', re: /\b(dos(e|es|ing|age)|pk|pharmacokinetic\w*|sampling|infusion|mg)\b/i },
   { label: 'Regulatory', tone: 'purple', re: /\b(irb|iec|ethics?|regulatory|submission|appendix)\b/i },
-  { label: 'Procedures', tone: 'neutral', re: /\b(procedures?|visits?|schedule[sd]?|windows?|assessments?|follow-?up)\b/i },
+  { label: 'Procedures', tone: 'neutral', re: /\b(procedures?|visits?|schedule[sd]?|windows?|assessments?|follow-?up|days?)\b/i },
 ];
 
-/** Attach impacts (which task types are needed and why) and an area tag to a change. */
+/** Attach impacts (suggested task types and why, naming the changed text) and an area tag to a change. */
 export function classifyChange(change) {
-  // For removed text only the old wording exists; otherwise judge the new wording.
+  const snippet = clip(change.type === 'removed' ? change.before : change.after, 55);
   const text = `${change.section} ${change.type === 'removed' ? change.before : `${change.after} ${change.before}`}`;
   const impacts = TASK_TYPES.filter(({ type }) => RULES[type].test(text)).map(({ type, label }) => ({
     type,
     label,
-    reason: REASONS[type],
+    reason: `${REASONS[type]} ("${snippet}")`,
   }));
-  const area = AREAS.find((a) => a.re.test(text)) || { label: 'General', tone: 'neutral' };
+  // Classify by section heading first, then fall back to full change text
+  const area = AREAS.find((a) => a.re.test(change.section || ''))
+    || AREAS.find((a) => a.re.test(text))
+    || { label: 'General', tone: 'neutral' };
   return { ...change, impacts, area: area.label, areaTone: area.tone };
 }
 

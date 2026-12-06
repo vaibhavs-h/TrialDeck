@@ -1,5 +1,6 @@
-import Resolver from '@forge/resolver';
-export { DISCLAIMER } from './config/constants';
+import ResolverPkg from '@forge/resolver';
+const Resolver = ResolverPkg?.default || ResolverPkg;
+export { DISCLAIMER } from './config/constants.js';
 import {
   getDeviation,
   getRelatedDeviations,
@@ -9,14 +10,14 @@ import {
   getCapas,
   getSiteTasks,
   getReports
-} from './resolvers/deviations';
-import { getDashboard } from './resolvers/dashboard';
+} from './resolvers/deviations.js';
+import { getDashboard } from './resolvers/dashboard.js';
 import {
   getProtocolPages,
   getAmendmentVersions,
   analyzeAmendment,
   createAmendmentTasks
-} from './resolvers/amendments';
+} from './resolvers/amendments.js';
 import {
   getCreateMeta,
   getAssignableUsers,
@@ -28,19 +29,24 @@ import {
   transitionIssue,
   updateDeviation,
   getSettings,
-  saveSettings
-} from './resolvers/writes';
-import { queryKnowledgeGraph } from './resolvers/knowledgeGraph';
+  saveSettings,
+  getConfluenceSpaces
+} from './resolvers/writes.js';
+import { queryKnowledgeGraph } from './resolvers/knowledgeGraph.js';
+
+import { getActiveProjectScope, setActiveProjectScope } from './lib/projects.js';
 
 const resolver = new Resolver();
 
 resolver.define('ping', () => ({ ok: true, message: 'Clinical Trial Hub Resolver Active' }));
+resolver.define('getProjectScope', () => getActiveProjectScope('user'));
+resolver.define('setProjectScope', ({ payload }) => setActiveProjectScope(payload?.scopeKey));
 resolver.define('getDeviation', ({ payload }) => getDeviation(payload.issueKey || payload.key));
 resolver.define('getSiteHistory', ({ payload }) => getSiteHistory(payload.site));
 resolver.define('getRelatedDeviations', ({ payload }) =>
   getRelatedDeviations(payload.site, payload.issueKey || payload.key),
 );
-resolver.define('getDashboard', () => getDashboard());
+resolver.define('getDashboard', ({ payload }) => getDashboard(payload));
 resolver.define('getDeviations', ({ payload }) => getDeviations(payload));
 resolver.define('getSites', () => getSites());
 resolver.define('getCapas', () => getCapas());
@@ -65,6 +71,7 @@ resolver.define('transitionIssue', ({ payload }) => transitionIssue(payload));
 resolver.define('updateDeviation', ({ payload }) => updateDeviation(payload));
 resolver.define('getSettings', () => getSettings());
 resolver.define('saveSettings', ({ payload }) => saveSettings(payload));
+resolver.define('getConfluenceSpaces', () => getConfluenceSpaces());
 resolver.define('queryKnowledgeGraph', ({ payload }) => queryKnowledgeGraph(payload?.query));
 
 export const handler = resolver.getDefinitions();

@@ -7,16 +7,19 @@ import {
 } from '../lib/jira.js';
 import { deriveCapaStatus, isCapaOverdue } from '../lib/mapper.js';
 import {
+  filterDeviations,
   getFeatureConfig,
   loadDeviationData,
   loadIssueWithCapa,
 } from '../services/deviationData.js';
 
+import { getActiveProjectScope } from '../lib/projects.js';
+import { deviationsInProject } from '../lib/jql.js';
+import { SAMPLE_DEVIATIONS } from '../services/sampleData.js';
+
 async function getFieldMapping(as = 'user') {
   const config = await getFeatureConfig(as);
-  const mapping = config.fieldMap;
-  validateRequiredField(mapping.site, 'Site');
-  validateRequiredField(mapping.category, 'Category');
+  const mapping = config.fieldMap || {};
   return { mapping, config };
 }
 
@@ -24,20 +27,32 @@ export async function getDeviations(payload = {}) {
   const siteFilter = payload?.site || payload?.siteFilter;
   const days = payload?.days ? Number(payload.days) : 90;
   const categoryFilter = payload?.category;
-  const { capaByKey, deviations } = await loadDeviationData('CLIN', {
+  const dataResult = await loadDeviationData(null, {
     as: 'user',
-    days: Number.isInteger(days) && days > 0 ? days : 90,
-    filters: {
-      site: siteFilter && siteFilter !== 'all' ? siteFilter : undefined,
-      category: categoryFilter && categoryFilter !== 'all' ? categoryFilter : undefined,
-    },
+    days: null,
   });
-  const allSites = [...new Set(deviations.map(item => item.site).filter(site => site && site !== 'Unassigned'))];
+
+  const realDeviations = dataResult.deviations || [];
+  let isSample = false;
+  let sourceList = realDeviations;
+
+  if (realDeviations.length === 0) {
+    isSample = true;
+    sourceList = SAMPLE_DEVIATIONS;
+  }
+
+  const allSites = [...new Set(sourceList.map(item => item.site).filter(site => site && site !== 'Unassigned'))];
+  const deviations = filterDeviations(sourceList, {
+    site: siteFilter,
+    category: categoryFilter,
+    days: Number.isInteger(days) && days > 0 ? days : 90,
+  });
+
   const openDeviations = deviations.filter(item => !item.isDone);
   const today = new Date().toISOString().slice(0, 10);
-  const overdueCapas = Object.values(capaByKey).filter(capa => isCapaOverdue(
-    capa.fields?.duedate,
-    capa.fields?.status?.statusCategory?.key || capa.fields?.status?.statusCategory?.name,
+  const overdueCapas = deviations.filter(item => item.capa && isCapaOverdue(
+    item.capa.dueDate,
+    item.capa.statusCategory,
     today,
   ));
   const kpis = {
@@ -45,9 +60,8 @@ export async function getDeviations(payload = {}) {
     total: deviations.length,
     major: openDeviations.filter(item => item.category === 'major').length,
     overdueCapas: overdueCapas.length,
-    pendingTasks: openDeviations.length,
   };
-  const weeklyTrend = Array(12).fill(0);
+  const weeklyTrend = new Array(12).fill(0);
   const now = Date.now();
   for (const deviation of deviations) {
     const detectedAt = Date.parse(deviation.dateDetected || deviation.created || '');
@@ -55,7 +69,18 @@ export async function getDeviations(payload = {}) {
     const weeksAgo = Math.floor((now - detectedAt) / (7 * 86_400_000));
     if (weeksAgo >= 0 && weeksAgo < weeklyTrend.length) weeklyTrend[11 - weeksAgo]++;
   }
-  return { deviations, kpis, trend: weeklyTrend, allSites };
+
+  return {
+    deviations,
+    allSites,
+    kpis,
+    trend: weeklyTrend,
+    isSampleData: isSample,
+    emptyFilterMessage: !isSample && deviations.length === 0 ? 'No deviations match these filters.' : null,
+    projectScope: dataResult.projectScope,
+    missingFields: dataResult.config?.missingFields || [],
+    hasRequiredFields: dataResult.config?.hasRequiredFields,
+  };
 }
 
 export async function getDeviation(issueKey) {
@@ -106,7 +131,7 @@ export async function getDeviation(issueKey) {
 
 export async function getRelatedDeviations(site, excludeKey) {
   if (!site || site === 'Unassigned') return [];
-  const { deviations } = await loadDeviationData('CLIN', {
+  const { deviations } = await loadDeviationData(null, {
     as: 'user',
     days: null,
     filters: { site },
@@ -116,7 +141,7 @@ export async function getRelatedDeviations(site, excludeKey) {
 }
 
 export async function getSites() {
-  const { deviations } = await loadDeviationData('CLIN', { as: 'user', days: null });
+  const { deviations } = await loadDeviationData(null, { as: 'user', days: null });
   const siteMap = new Map();
   for (const deviation of deviations) {
     const site = deviation.site || 'Unassigned';
@@ -140,7 +165,7 @@ export async function getSites() {
 }
 
 export async function getCapas() {
-  const { deviations, capaByKey } = await loadDeviationData('CLIN', { as: 'user', days: null });
+  const { deviations, capaByKey } = await loadDeviationData(null, { as: 'user', days: null });
   const today = new Date().toISOString().slice(0, 10);
   return Object.values(capaByKey).map(capa => {
     const related = deviations.find(deviation => deviation.capa?.key === capa.key);
@@ -179,8 +204,16 @@ export async function getCapas() {
 }
 
 export async function getSiteTasks(site) {
-  const { mapping, config } = await getFieldMapping();
-  let jql = 'project = CLIN';
+  const [{ mapping, config }, scope] = await Promise.all([
+    getFieldMapping(),
+    getActiveProjectScope('user'),
+  ]);
+  const targetProject = scope.targetProjectKeys?.length
+    ? (scope.isAllProjects ? scope.targetProjectKeys : scope.targetProjectKeys[0])
+    : 'ALL';
+  let jql = targetProject !== 'ALL'
+    ? (Array.isArray(targetProject) ? `project in (${targetProject.join(', ')})` : `project = ${targetProject}`)
+    : 'issuetype is not EMPTY';
   if (site && site !== 'all') {
     const fieldNumber = /^customfield_(\d+)$/.exec(mapping.site)?.[1];
     if (!fieldNumber) throw new Error('The stored Site field mapping is invalid.');
@@ -193,7 +226,7 @@ export async function getSiteTasks(site) {
     issues = await searchAll(jql, ['summary', 'status', 'duedate', 'assignee', 'priority', mapping.site]);
   } catch {
     console.warn('getSiteTasks search failed; using the Protocol Deviation fallback.');
-    const fallbackJql = `project = CLIN AND issuetype = "${escapeJql(config.deviationIssueType)}" ORDER BY created DESC`;
+    const fallbackJql = `${deviationsInProject(targetProject, config.deviationIssueType, {}, mapping)} ORDER BY created DESC`;
     issues = await searchAll(fallbackJql, ['summary', 'status', 'duedate', 'assignee', 'priority', mapping.site]);
   }
   return issues.slice(0, 15).map(issue => {
@@ -214,10 +247,16 @@ export async function getSiteTasks(site) {
 }
 
 export async function getReports() {
-  const { mapping, config } = await getFieldMapping();
+  const [{ mapping, config }, scope] = await Promise.all([
+    getFieldMapping(),
+    getActiveProjectScope('user'),
+  ]);
+  const targetProject = scope.targetProjectKeys?.length
+    ? (scope.isAllProjects ? scope.targetProjectKeys : scope.targetProjectKeys[0])
+    : 'ALL';
   const fields = ['created', 'status', mapping.category, mapping.rootCause, mapping.site].filter(Boolean);
   const issues = await searchAll(
-    `project = CLIN AND issuetype = "${escapeJql(config.deviationIssueType)}"`,
+    deviationsInProject(targetProject, config.deviationIssueType, {}, mapping),
     fields,
   );
   const byCategory = {};

@@ -34,9 +34,13 @@ export default function CreateSiteTaskModal({ open, onClose, onCreated, defaultS
     setConfirmOpen(true);
   };
 
+  const prefixedTitle = form.site && form.title && !form.title.startsWith(`[${form.site}]`)
+    ? `[${form.site}] ${form.title.trim()}`
+    : (form.title || '').trim();
+
   const handleConfirm = async () => {
     try {
-      const res = await doCreate(form);
+      const res = await doCreate({ ...form, title: prefixedTitle });
       setConfirmOpen(false);
       onCreated?.(res);
       onClose();
@@ -138,14 +142,14 @@ export default function CreateSiteTaskModal({ open, onClose, onCreated, defaultS
       <ConfirmModal
         open={confirmOpen}
         title="Confirm Site Task"
-        message="Create a site checkpoint Task in space CLIN. It will appear on the coordinator dashboard."
+        message="Create a site checkpoint Task in Jira. It will appear on the coordinator dashboard."
         confirmLabel="Create Task"
         loading={loading}
         error={error}
         details={[
           { label: 'Site', value: form.site },
           { label: 'Type', value: form.type },
-          { label: 'Title', value: form.title },
+          { label: 'Title', value: prefixedTitle },
           { label: 'Target Due Date', value: form.dueDate || 'No due date set' }
         ]}
         onConfirm={handleConfirm}

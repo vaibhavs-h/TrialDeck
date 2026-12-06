@@ -52,20 +52,20 @@ export default function SiteActionsMatrix({ plan, selected, onToggle, onSelectAl
                     {taskTypes.map((t) => {
                       const task = s.tasks.find((x) => x.type === t.type);
                       if (!task) return <td key={t.type} className="px-4 py-3 text-outline">-</td>;
-                      const on = selected.has(task.key);
+                      const on = !task.alreadyCreated && selected.has(task.key);
                       return (
                         <td key={t.type} className="px-4 py-3">
-                          <label className={`inline-flex items-center gap-2 cursor-pointer ${disabled ? 'opacity-60' : ''}`}>
+                          <label className={`inline-flex items-center gap-2 ${task.alreadyCreated ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${disabled ? 'opacity-60' : ''}`}>
                             <input
                               type="checkbox"
                               checked={on}
-                              disabled={disabled}
+                              disabled={disabled || task.alreadyCreated}
                               onChange={() => onToggle(task.key)}
                               aria-label={`${t.label} for ${s.site}`}
                             />
                             <span className="flex flex-col">
-                              <span className={`font-body-bold text-[12px] ${on ? 'text-on-surface' : 'text-outline line-through'}`}>
-                                {on ? 'Create task' : 'Skip'}
+                              <span className={`font-body-bold text-[12px] ${task.alreadyCreated ? 'text-tertiary' : (on ? 'text-on-surface' : 'text-outline line-through')}`}>
+                                {task.alreadyCreated ? `already created${task.existingKey ? ` (${task.existingKey})` : ''}` : (on ? 'Create task' : 'Skip')}
                               </span>
                               <span className="text-[11px] text-outline inline-flex items-center gap-0.5">
                                 <Icon name="event" className="text-[12px]" />

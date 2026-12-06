@@ -6,7 +6,7 @@ export default function IssueBreadcrumbBar({ issueId }) {
       <nav aria-label="Breadcrumb" className="flex items-center gap-space-xs flex-wrap">
         <a href="#/" className="hover:text-on-surface transition-colors">Projects</a>
         <span className="text-outline-variant font-code text-[11px]">/</span>
-        <a href="#/" className="hover:text-on-surface transition-colors">Clinical Operations (CLIN)</a>
+        <a href="#/" className="hover:text-on-surface transition-colors">Overview</a>
         <span className="text-outline-variant font-code text-[11px]">/</span>
         <a href="#/coordinator" className="hover:text-on-surface transition-colors">Protocol Deviations</a>
         <span className="text-outline-variant font-code text-[11px]">/</span>

@@ -51,7 +51,6 @@ export default function SourcePicker({ value, onChange, onAnalyze, analyzing, an
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value.pageId]);
 
   const pageList = pages || [];
