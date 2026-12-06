@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { detectPatterns, detectPatternsWithAudit } from '../src/backend/engine/detectPatterns.js';
+import { buildSignalsSummary } from '../src/backend/agentInsights.js';
 import { SAMPLE_DEVIATIONS } from '../src/backend/services/sampleData.js';
 
 test('detectPatterns runs across deviations to surface repeat site clusters and anomalies', () => {
@@ -56,13 +57,24 @@ test('detectPatternsWithAudit detects site cluster, cross-site root cause, and c
   assert.equal(rulesChecked.length, 6);
 
   for (const a of alerts) {
-    assert.ok(Array.isArray(a.issueKeys) && a.issueKeys.length > 0, `Signal ${a.id} lacks issueKeys`);
-    assert.ok(typeof a.why === 'string' && a.why.length > 0, `Signal ${a.id} lacks why`);
+    assert.ok(Array.isArray(a.ticketKeys) && a.ticketKeys.length > 0, `Signal ${a.id} lacks ticketKeys`);
+    assert.ok(typeof a.patternType === 'string' && a.patternType.length > 0);
+    assert.ok(typeof a.ruleName === 'string' && a.ruleName.length > 0);
+    assert.ok(typeof a.severity === 'string' && ['High', 'Medium', 'Low'].includes(a.severity));
+    assert.ok(typeof a.severityRule === 'string' && a.severityRule.length > 0);
+    assert.ok(typeof a.why === 'string' && a.why.includes(a.severityRule), `Signal ${a.id} why must include severityRule`);
+    assert.ok(a.dateRange && a.dateRange.earliest && a.dateRange.latest);
+  }
+
+  for (const r of rulesChecked) {
+    assert.equal(typeof r.ruleName, 'string');
+    assert.equal(typeof r.ran, 'boolean');
+    assert.equal(typeof r.matchCount, 'number');
   }
 
   const site4Cluster = alerts.find(a => a.rule === 'SITE_CLUSTER' && a.dimensions?.site === 'Site 4');
   assert.ok(site4Cluster);
-  assert.deepEqual(site4Cluster.issueKeys.sort(), ['TRIAL-2', 'TRIAL-4']);
+  assert.deepEqual(site4Cluster.ticketKeys.sort(), ['TRIAL-2', 'TRIAL-4']);
 
   const trainingCross = alerts.find(a => a.rule === 'CROSS_SITE_ROOT_CAUSE' && a.dimensions?.rootCause === 'Training');
   assert.ok(trainingCross);
@@ -70,5 +82,10 @@ test('detectPatternsWithAudit detects site cluster, cross-site root cause, and c
 
   const phraseCross = alerts.find(a => a.rule === 'CROSS_SITE_SUMMARY_PHRASE' && a.dimensions?.phrase === 'visit window missed');
   assert.ok(phraseCross);
-  assert.deepEqual(phraseCross.issueKeys.sort(), ['TRIAL-2', 'TRIAL-3', 'TRIAL-4']);
+  assert.deepEqual(phraseCross.ticketKeys.sort(), ['TRIAL-2', 'TRIAL-3', 'TRIAL-4']);
+
+  const summary = buildSignalsSummary(alerts, rulesChecked, false);
+  assert.ok(summary.includes('Suggested follow-up for the study team to confirm'));
+  assert.ok(!summary.includes('CROSS_SITE_SUMMARY_PHRASE') || !summary.includes('Rules checked with 0 matches (not detected): CROSS_SITE_SUMMARY_PHRASE'));
+  assert.ok(!summary.includes('temperature'));
 });
