@@ -8,8 +8,16 @@ reviews and approves everything before it is saved. Built for **Codegeist 2026**
 Everything runs inside Atlassian: there is no server of our own. The React dashboard is hosted by Forge and shown in
 Jira, and the Node.js backend runs as Forge functions, so data stays in the customer's own Atlassian site.
 
-> TrialDeck is a coordination and drafting layer. It is **not** a validated system of record (21 CFR Part 11).
+> TrialDeck **supports the process; it is not a validated system of record.**
 > Use **synthetic data only** and pseudonymized subject IDs (`SUBJ-0042`). No real patient data anywhere.
+
+## 🚀 Judge quick start
+
+1. Install TrialDeck on a Jira + Confluence site you administer: [Install TrialDeck](https://developer.atlassian.com/console/install/9849cd64-8b47-4814-9199-4c4fd1985d15?signature=AYABeHvPBzqFvDYFyq64KVAKpMUAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBpa%2FHl59Trdr7YCc6QSndawAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDCTmwZHOXPK8WjYWKAIBEIA7nwiSklrPJJhGsJdVYpYa3ocHfI%2BkhJF3Pw%2FiHXvkHCRYE8HB409qFhVodFC49FjXHHszt3zojV6IdmMAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHxP%2FD4MkzKGI%2FlmvXgHHkmAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQM3tKsRISjWmfR4q%2BbAgEQgDtHHkEm3x1YS06IBFVa5fPuxM4S9YA0123nA64J3cEMHaB37FYTd%2BJv6b4rq01TsfoLlcY7V7my8lF%2FOwAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEARBT3vqtzftUt%2B4AfPWDWiIAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAxSAHTenqUkRXuUVtUCARCAO2OuhXmAt%2FBv93nw%2FUh29XzabP3YHKyNI4BEfS%2BayHNxMiQsB6n7YjyIhZra9iE8%2FvT6NlKyYyXh%2BvZqAgAAAAAMAAAQAAAAAAAAAAAAAAAAAPaxkESQXJItig9DBY85ON3%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADILAqJ4cWU0NAmoQiC6ibcFI5qMqK4J4lgP6ZCPJNqQLzEe24fSSE5qDK8uQ9%2BRYngi%2BSeK0JVi363baoXFjTEF1o8%3D&product=confluence&product=jira)
+2. A new site starts empty (`0` counts). Follow [SETUP.md](SETUP.md) to add the `Protocol Deviation` work type, custom fields, and import `sample-tickets.csv`.
+3. Open **Apps > Trial Dashboard** *(menu names may differ slightly)* to view live Jira counts.
+4. Use **Ask Rovo** (if Rovo is active on your site) to try **Deviation Reporter**, **Amendment Analyst**, and **Trial Insights**.
+5. **Prizes:** **Best Agents** (3 Rovo agents with human-in-the-loop approval). **Best MCP:** `rovo:mcp` module deployed with 4 read-only tools (not demonstrated externally). **Teamwork Graph:** not claimed.
 
 ---
 
@@ -21,7 +29,7 @@ Jira, and the Node.js backend runs as Forge functions, so data stays in the cust
 | Dashboard (`frontend/dashboard/`) | React 18, Vite 5, Tailwind CSS 3, Recharts, `@forge/bridge` (Forge Custom UI) |
 | Issue panel (`frontend/panel/`) | Forge UI Kit (`@forge/react`) |
 | Backend (`src/backend/`) | Forge resolvers (`@forge/resolver`), `@forge/api` (Jira and Confluence REST), `diff` |
-| AI / agents | Rovo agent **Deviation Reporter** with two actions |
+| AI / agents | 3 Rovo agents (**Deviation Reporter**, **Amendment Analyst**, **Trial Insights**), 11 agent actions, and 1 `rovo:mcp` server with 4 read-only tools |
 | Data | Jira is the source of truth. Forge storage (`@forge/kvs`) holds field mappings, cached aggregates, alerts and settings |
 | Tooling | Forge CLI 15, `node --test` |
 
@@ -36,7 +44,15 @@ Jira, and the Node.js backend runs as Forge functions, so data stays in the cust
 - **Pattern alerts:** every time a Jira issue is created or updated, TrialDeck recalculates five rules: 3 deviations at one site in 30 days; a root cause at 2 or more sites in 30 days (High at 3); a site with at least 2x the mean count across at least 3 sites (and at least 3 deviations); 2 major deviations at one site in 14 days; and a repeat of the same site's root cause within 90 days of its CAPA being resolved. The dashboard returns them with the rest of its data and shows the site-cluster insight banner.
 - **Rovo agent, Deviation Reporter:** drafts a structured report (what happened, impact, root cause, corrective action, preventive action) from a deviation ticket. Every fact cites its issue key and field, missing information is written as "Not stated in ticket", and the draft is saved as a Jira comment only after the user replies **APPROVE**. Saved text starts with `AI DRAFT (human-approved)`.
 - **Knowledge graph query:** the `queryKnowledgeGraph` resolver answers questions such as "Which sites haven't completed Amendment 3 retraining?" from deviations and amendment tasks, without returning issue summaries or subject IDs. It has no screen yet.
-- **Human in the loop:** every write has a confirmation step, AI output is labelled as a draft, and agents only suggest. [WRITE_AUDIT.md](WRITE_AUDIT.md) lists every button, the resolver behind it and its confirmation.
+- **Human in the loop:** every write has a confirmation step, AI output is labelled as a draft, and agents only suggest.
+
+## 📚 Documentation
+
+- [SETUP.md](SETUP.md) — First-time site setup, CSV import, and verification checklist
+- [docs/architecture.md](docs/architecture.md) — System architecture
+- [MCP_TESTING.md](MCP_TESTING.md) — MCP server tool reference
+- [PRIVACY.md](PRIVACY.md) & [TERMS.md](TERMS.md) — Privacy policy and terms of use
+- [DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md) — Codegeist 2026 submission details
 
 > Amendment analysis is **keyword-based, not AI** (`src/backend/lib/amendmentAnalysis.js`). It produces a draft plan for a
 > person to review; expect some over- and under-matching.
@@ -133,7 +149,6 @@ frontend/
     src/hooks/               Data hooks that call the backend
 tests/                  node:test suites
 PRIVACY.md, TERMS.md    Linked from the distribution settings
-WRITE_AUDIT.md          Every write action, its resolver and its confirmation
 ```
 
 Keep Forge function code only in `src/backend/`. The `backend/...` handler paths in the manifest are resolved
