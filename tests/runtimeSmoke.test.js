@@ -369,12 +369,13 @@ test('runtime smoke tests: all resolvers and Rovo actions', async (t) => {
     store.clear();
 
     const dash = await invokeResolver('getDashboard');
-    assert.equal(dash.isSampleData, true);
+    assert.equal(dash.isSampleData, false);
+    assert.equal(dash.kpis.total, 0);
     assert.equal(dash.workTypeMissing, false);
 
     const devs = await invokeResolver('getDeviations', {});
-    assert.equal(devs.isSampleData, true);
-    assert.ok(devs.deviations.length > 0);
+    assert.equal(devs.isSampleData, false);
+    assert.equal(devs.deviations.length, 0);
 
     const sites = await invokeResolver('getSites');
     assert.deepEqual(sites, []);
@@ -383,7 +384,7 @@ test('runtime smoke tests: all resolvers and Rovo actions', async (t) => {
     assert.deepEqual(capas, []);
 
     const ld = await agentInsights.listDeviations({});
-    assert.equal(ld.isSampleData, true);
+    assert.equal(ld.isSampleData, false);
   });
 
   await t.test('missing work type: read resolvers report workTypeMissing without throwing', async () => {

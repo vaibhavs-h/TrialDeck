@@ -206,15 +206,7 @@ export function CapaPage() {
             {(!capas || capas.length === 0) && (
               <tr>
                 <td colSpan={8} className="px-4 py-8 text-center text-[#6B778C]">
-                  No CAPA actions currently registered. Create a CAPA work item and link it to a Protocol Deviation — see{' '}
-                  <a
-                    href="https://github.com/vaibhavs-h/TrialDeck/blob/main/SETUP.md"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[#0052CC] underline font-medium"
-                  >
-                    SETUP.md
-                  </a>.
+                  No CAPA actions yet.
                 </td>
               </tr>
             )}

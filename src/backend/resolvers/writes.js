@@ -197,6 +197,9 @@ export async function createDeviation(payload) {
   }
 
   const meta = await getCreateMeta();
+  if (!meta.deviationTypeId) {
+    throw new Error('Ask your Jira admin to add the Protocol Deviation work type.');
+  }
   const fm = meta.fieldMapping;
 
   const issueFields = {
@@ -480,6 +483,9 @@ export async function updateReportStatus(payload) {
   if (!status) throw new Error('Status is required.');
 
   const meta = await getCreateMeta();
+  if (!meta.deviationTypeId) {
+    throw new Error('Ask your Jira admin to add the Protocol Deviation work type.');
+  }
   const fm = meta.fieldMapping;
   if (!fm.reportStatus) {
     throw new Error('Report status custom field not found in Jira.');
@@ -579,6 +585,9 @@ export async function updateDeviation(payload) {
   if (!fields) throw new Error('Fields object is required.');
 
   const meta = await getCreateMeta();
+  if (!meta.deviationTypeId) {
+    throw new Error('Ask your Jira admin to add the Protocol Deviation work type.');
+  }
   const fm = meta.fieldMapping;
   const updatePayload = {};
 

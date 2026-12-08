@@ -1,7 +1,6 @@
 import { filterDeviations, loadDeviationData } from '../services/deviationData.js';
 import { isCapaOverdue } from '../lib/mapper.js';
 import { detectPatterns, findRepeatSites } from '../engine/detectPatterns.js';
-import { getSampleDashboardData } from '../services/sampleData.js';
 import { getSettings } from './writes.js';
 
 const DAY_MS = 86_400_000;
@@ -111,11 +110,25 @@ export async function getDashboard(payload = {}) {
   ]);
   const { config, deviations = [], capaByKey = {}, projectScope } = result || {};
 
-  // If zero real deviations exist on the site, provide synthetic Sample Data mode
+  // If zero real deviations exist on the site, return empty dashboard (all counts 0)
   if (deviations.length === 0) {
-    const sample = getSampleDashboardData();
     return {
-      ...sample,
+      kpis: {
+        total: 0,
+        open: 0,
+        major: 0,
+        overdueCapas: 0,
+        openTrend: '0%',
+        majorShare: '0%',
+        simulatedThreshold: `≤ ${settings?.targetThreshold || 3}`,
+        simulatedDelta: '0%',
+      },
+      bySite: [],
+      trend: [],
+      overdueCapasList: [],
+      sites: [],
+      insight: null,
+      isSampleData: false,
       projectScope,
       workTypeMissing: !projectScope?.detectedProjects?.length,
       fieldStatus: {

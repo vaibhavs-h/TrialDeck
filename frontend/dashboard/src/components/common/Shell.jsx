@@ -20,8 +20,6 @@ const sideNav = [
   { icon: 'settings', label: 'Hub Settings', href: '#/settings' },
 ];
 
-const SETUP_URL = 'https://github.com/vaibhavs-h/TrialDeck/blob/main/SETUP.md';
-
 const Icon = ({ name, className = '' }) => (
   <span className={`material-symbols-outlined ${className}`}>{name}</span>
 );
@@ -78,16 +76,6 @@ export default function Shell({ children, activeSub = 'Overview', activeSide = '
             </div>
           </div>
           <div className="flex items-center gap-space-sm">
-            <a
-              href={SETUP_URL}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Setup guide"
-              title="Open SETUP.md guide"
-              className={iconBtn}
-            >
-              <Icon name="help" className="text-[20px]" />
-            </a>
             <a
               href="#/settings"
               aria-label="Settings"

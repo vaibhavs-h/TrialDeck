@@ -41,9 +41,11 @@ export default function KpiRow({ data }) {
         footerLeft={<span>All protocol studies</span>}
       >
         <span className={`${bigNumber} text-[#172B4D]`}>{major}</span>
-        <span className="inline-flex items-center text-[11px] font-bold text-[#DE350B] bg-[#FFEBE6] border border-[#FFBDAD] px-1.5 py-0.5 rounded-[3px] uppercase tracking-wider">
-          Requires CAPA
-        </span>
+        {major > 0 && (
+          <span className="inline-flex items-center text-[11px] font-bold text-[#DE350B] bg-[#FFEBE6] border border-[#FFBDAD] px-1.5 py-0.5 rounded-[3px] uppercase tracking-wider">
+            Requires CAPA
+          </span>
+        )}
       </KpiCard>
 
       <KpiCard
