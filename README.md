@@ -50,7 +50,6 @@ Jira, and the Node.js backend runs as Forge functions, so data stays in the cust
 
 - [SETUP.md](SETUP.md) — First-time site setup, CSV import, and verification checklist
 - [docs/architecture.md](docs/architecture.md) — System architecture
-- [MCP_TESTING.md](MCP_TESTING.md) — MCP server tool reference
 - [PRIVACY.md](PRIVACY.md) & [TERMS.md](TERMS.md) — Privacy policy and terms of use
 - [DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md) — Codegeist 2026 submission details
 
