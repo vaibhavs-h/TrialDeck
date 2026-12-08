@@ -27,7 +27,7 @@ export default function CoordinatorKpiRow({ deviations = [], pendingTasks = 0, h
         icon="clinical_notes"
         iconColor="text-outline"
         value={deviations.length}
-        badge={deviations.length > 5 ? 'High Volume' : 'Active'}
+        badge={deviations.length > 5 ? 'High Volume' : deviations.length > 0 ? 'Active' : undefined}
         badgeCls="bg-surface-container-high text-on-surface-variant font-semibold"
         note="Across active protocol subjects"
       />
@@ -37,7 +37,7 @@ export default function CoordinatorKpiRow({ deviations = [], pendingTasks = 0, h
         iconColor="text-error"
         value={major}
         valueColor="text-error"
-        badge="Requires CAPA"
+        badge={major > 0 ? 'Requires CAPA' : undefined}
         badgeCls="bg-error-container text-on-error-container tracking-wider uppercase font-bold"
         note="GCP critical review queue"
       />

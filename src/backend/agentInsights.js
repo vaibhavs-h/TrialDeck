@@ -3,7 +3,6 @@ import { detectPatternsWithAudit } from './engine/detectPatterns.js';
 import { getSettings } from './resolvers/writes.js';
 import { getFeatureConfig } from './services/deviationData.js';
 import { searchAll } from './lib/jira.js';
-import { SAMPLE_DEVIATIONS } from './services/sampleData.js';
 import { fetchTeamworkGraphContext } from './services/teamworkGraph.js';
 
 /**
@@ -28,18 +27,8 @@ export async function listDeviations(payload) {
       },
     });
 
-    let allDeviations = dataResult.deviations || [];
-    let isSample = false;
-
-    if (allDeviations.length === 0 && !dataResult.hasAnyRealDeviations) {
-      isSample = true;
-      allDeviations = SAMPLE_DEVIATIONS.filter(d => {
-        if (site && site !== 'all' && d.site !== site) return false;
-        if (category && category !== 'all' && d.category !== category) return false;
-        if (rootCause && rootCause !== 'all' && d.rootCause !== rootCause) return false;
-        return true;
-      });
-    }
+    const allDeviations = dataResult.deviations || [];
+    const isSample = false;
 
     const limit = 20;
     const truncated = allDeviations.length > limit;
@@ -105,13 +94,8 @@ export function buildSignalsSummary(signals, rulesChecked, isSample = false) {
 export async function findCrossSiteSignals(payload) {
   try {
     const dataResult = await loadDeviationData(null, { as: 'user', days: 90 });
-    let deviations = dataResult.deviations || [];
-    let isSample = false;
-
-    if (deviations.length === 0 && !dataResult.hasAnyRealDeviations) {
-      isSample = true;
-      deviations = SAMPLE_DEVIATIONS;
-    }
+    const deviations = dataResult.deviations || [];
+    const isSample = false;
 
     const observedCategories = [...new Set(deviations.map(d => d.category).filter(Boolean))];
     const [config, settings] = await Promise.all([

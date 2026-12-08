@@ -15,7 +15,6 @@ import {
 
 import { getActiveProjectScope } from '../lib/projects.js';
 import { deviationsInProject } from '../lib/jql.js';
-import { SAMPLE_DEVIATIONS } from '../services/sampleData.js';
 
 async function getFieldMapping(as = 'user') {
   const config = await getFeatureConfig(as);
@@ -33,13 +32,7 @@ export async function getDeviations(payload = {}) {
   });
 
   const realDeviations = dataResult.deviations || [];
-  let isSample = false;
-  let sourceList = realDeviations;
-
-  if (realDeviations.length === 0) {
-    isSample = true;
-    sourceList = SAMPLE_DEVIATIONS;
-  }
+  const sourceList = realDeviations;
 
   const allSites = [...new Set(sourceList.map(item => item.site).filter(site => site && site !== 'Unassigned'))];
   const deviations = filterDeviations(sourceList, {
@@ -75,8 +68,8 @@ export async function getDeviations(payload = {}) {
     allSites,
     kpis,
     trend: weeklyTrend,
-    isSampleData: isSample,
-    emptyFilterMessage: !isSample && deviations.length === 0 ? 'No deviations match these filters.' : null,
+    isSampleData: false,
+    emptyFilterMessage: deviations.length === 0 ? 'No deviations match these filters.' : null,
     projectScope: dataResult.projectScope,
     missingFields: dataResult.config?.missingFields || [],
     hasRequiredFields: dataResult.config?.hasRequiredFields,

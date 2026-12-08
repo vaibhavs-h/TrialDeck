@@ -41,30 +41,21 @@ export default function DashboardPage() {
     );
   }
 
-  // Work type missing state
-  if (data?.workTypeMissing) {
-    return (
-      <div className="my-8 p-8 max-w-2xl mx-auto rounded-lg border border-[#FFE380] bg-[#FFFAE6] text-[#172B4D] shadow-sm flex flex-col items-center text-center gap-3">
-        <span className="material-symbols-outlined text-[48px] text-[#FFAB00]">clinical_notes</span>
-        <h2 className="font-headline-lg font-bold">Protocol Deviation Work Type Not Found</h2>
-        <p className="font-body-md text-[#42526E] leading-relaxed">
-          The <strong>Protocol Deviation</strong> issue type has not been created on this Jira site yet.
-          To set up your site in 5 minutes with our sample tickets and required custom fields, see our setup guide.
-        </p>
-        <a
-          href="https://github.com/vaibhavs-h/TrialDeck/blob/main/SETUP.md"
-          target="_blank"
-          rel="noreferrer"
-          className="mt-3 px-5 py-2.5 bg-[#0052CC] hover:bg-[#0065FF] text-white rounded font-body-bold transition-colors inline-flex items-center gap-2"
-        >
-          <span>View SETUP.md Guide</span>
-          <span className="material-symbols-outlined text-[18px]">open_in_new</span>
-        </a>
-      </div>
-    );
-  }
+  // Normalize missing work type as an empty dashboard (all counts 0, empty charts/tables)
+  const effectiveData = data?.workTypeMissing
+    ? {
+        ...data,
+        isSampleData: false,
+        kpis: { total: 0, open: 0, major: 0, overdueCapas: 0, openTrend: '0%', majorShare: '0%' },
+        bySite: [],
+        trend: [],
+        overdueCapasList: [],
+        insight: null,
+        sites: [],
+      }
+    : data;
 
-  if (!data || (data.isSampleData && hideSampleData)) {
+  if (!effectiveData || (effectiveData.isSampleData && hideSampleData)) {
     return (
       <div className="p-12 text-center text-[#6B778C]">
         <p className="font-headline-sm text-headline-sm font-semibold">No protocol deviations found</p>
@@ -83,16 +74,16 @@ export default function DashboardPage() {
   }
 
   const filteredBySite = selectedSite
-    ? data.bySite.filter(s => s.name === selectedSite || s.id === selectedSite)
-    : data.bySite;
+    ? effectiveData.bySite.filter(s => s.name === selectedSite || s.id === selectedSite)
+    : effectiveData.bySite;
 
   const filteredOverdue = selectedSite
-    ? (data.overdueCapasList || []).filter(item => item.site === selectedSite)
-    : (data.overdueCapasList || []);
+    ? (effectiveData.overdueCapasList || []).filter(item => item.site === selectedSite)
+    : (effectiveData.overdueCapasList || []);
 
   return (
     <div className="flex flex-col w-full pb-12">
-      {data.isSampleData && (
+      {effectiveData.isSampleData && (
         <div className="mb-4 p-4 rounded-md bg-[#DEEBFF] border border-[#B3D4FF] text-[#0747A6] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
           <div className="flex items-center gap-2.5">
             <span className="material-symbols-outlined text-[24px] text-[#0052CC]">biotech</span>
@@ -113,42 +104,33 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {data.fieldStatus && !data.fieldStatus.hasRequired && (
-        <div className="mb-4 p-3 rounded-md bg-[#FFF0B3] border border-[#FFE380] text-[#172B4D] flex items-center justify-between text-[12px]">
-          <span>
-            Notice: Some recommended custom fields are missing in Jira: <strong>{data.fieldStatus.missingRequired.join(', ')}</strong>.
-            See <a href="https://github.com/vaibhavs-h/TrialDeck/blob/main/SETUP.md" target="_blank" rel="noreferrer" className="underline font-bold">SETUP.md</a> to configure them.
-          </span>
-        </div>
-      )}
-
       <DashboardHeader
-        sites={data.sites || []}
+        sites={effectiveData.sites || []}
         selectedSite={selectedSite}
         onSiteChange={setSelectedSite}
         selectedRange={selectedRange}
         onRangeChange={setSelectedRange}
         exportData={filteredOverdue}
       />
-      {data.emptyFilterMessage ? (
+      {effectiveData.emptyFilterMessage ? (
         <div className="p-8 my-4 rounded border border-[#DFE1E6] bg-[#FAFBFC] text-center text-[#6B778C]">
-          <p className="font-headline-sm text-headline-sm font-semibold text-[#172B4D]">{data.emptyFilterMessage}</p>
+          <p className="font-headline-sm text-headline-sm font-semibold text-[#172B4D]">{effectiveData.emptyFilterMessage}</p>
           <p className="font-body-md text-body-md mt-1">Try widening the date range or selecting All Sites.</p>
         </div>
       ) : (
         <>
           <KpiRow
             data={{
-              ...data.kpis,
-              simulatedThreshold: settings?.targetThreshold ? `≤ ${settings.targetThreshold}` : data.kpis.simulatedThreshold
+              ...effectiveData.kpis,
+              simulatedThreshold: settings?.targetThreshold ? `≤ ${settings.targetThreshold}` : effectiveData.kpis.simulatedThreshold
             }}
           />
-          {data.insight && <InsightBanner insight={data.insight} />}
+          {effectiveData.insight && <InsightBanner insight={effectiveData.insight} />}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
             <DeviationsBySiteChart data={filteredBySite} />
-            <TrendChart data={data.trend} />
+            <TrendChart data={effectiveData.trend} />
           </div>
-          <OverdueCapaTable data={filteredOverdue} totalOpen={data.kpis.open} />
+          <OverdueCapaTable data={filteredOverdue} totalOpen={effectiveData.kpis.open} />
         </>
       )}
     </div>

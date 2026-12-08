@@ -96,11 +96,9 @@ const App = () => {
   if (loading) return <Spinner label="Loading deviation details..." />;
   if (error) {
     return (
-      <SectionMessage appearance="warning" title="Protocol Deviation Setup">
+      <SectionMessage appearance="error" title="Error loading deviation">
         <Text>
-          Could not load protocol deviation details for this issue.
-          Ensure the issue has the &quot;Protocol Deviation&quot; work type with standard fields.
-          See the SETUP.md guide on GitHub for quick 5-minute setup instructions.
+          {typeof error === 'string' ? error : 'Could not load protocol deviation details for this issue.'}
         </Text>
       </SectionMessage>
     );
@@ -109,8 +107,7 @@ const App = () => {
     return (
       <SectionMessage appearance="information" title="No Protocol Details">
         <Text>
-          This issue is not registered as a Protocol Deviation, or custom fields are pending.
-          Refer to SETUP.md to map your fields.
+          This issue is not registered as a Protocol Deviation.
         </Text>
       </SectionMessage>
     );
